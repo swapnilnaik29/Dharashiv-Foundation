@@ -5,6 +5,7 @@ import AppLayout from '../components/AppLayout';
 import ImageEditorModal from '../components/ImageEditorModal';
 import ProfileTypeBadge from '../components/ProfileTypeBadge';
 import { api } from '../config/api';
+import { getSupabaseClient } from '../config/supabase';
 import { useToast } from '../context/ToastContext';
 import { DEFAULT_CATEGORIES, TALUKAS } from '../config/constants';
 import { formatDateTime } from '../utils/format';
@@ -43,6 +44,9 @@ export default function AdminPage({ section = 'overview' }) {
   const [rawAdminImage, setRawAdminImage] = useState(null);
   const [annForm, setAnnForm] = useState({ title: '', content: '', priority: 'normal' });
   const [guidelinesText, setGuidelinesText] = useState('');
+  const [newSettingKey, setNewSettingKey] = useState('');
+  const [newSettingDesc, setNewSettingDesc] = useState('');
+  const [newSettingVal, setNewSettingVal] = useState('');
 
   const loadSection = useCallback(async () => {
     setLoading(true);
@@ -928,23 +932,181 @@ export default function AdminPage({ section = 'overview' }) {
           )}
 
           {section === 'settings' && (
-            <form onSubmit={handleSaveSetting} className="card" style={{ maxWidth: 680 }}>
-              <div className="card-body">
-                <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>Community Guidelines Configuration</h3>
-                <div className="form-group">
-                  <label className="form-label">Policy Payload ({settings.length} setting entries)</label>
-                  <textarea
-                    className="form-control"
-                    rows={7}
-                    value={guidelinesText}
-                    onChange={(e) => setGuidelinesText(e.target.value)}
-                  />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 820 }}>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const cleanKey = newSettingKey.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+                  if (!cleanKey) {
+                    showToast('Setting key is required.', 'error');
+                    return;
+                  }
+                  let parsedVal = newSettingVal.trim();
+                  try {
+                    parsedVal = JSON.parse(parsedVal);
+                  } catch {
+                    parsedVal = { value: parsedVal };
+                  }
+                  try {
+                    await api.put('/admin/settings', {
+                      key: cleanKey,
+                      value: parsedVal,
+                      description: newSettingDesc.trim()
+                    });
+                    setNewSettingKey('');
+                    setNewSettingDesc('');
+                    setNewSettingVal('');
+                    showToast(`Setting "${cleanKey}" saved!`, 'success');
+                    loadSection();
+                  } catch (err) {
+                    showToast(err.message || 'Could not add setting.', 'error');
+                  }
+                }}
+                className="card"
+              >
+                <div className="card-body">
+                  <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>Add or Update Portal Setting</h3>
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label className="form-label">Setting Key *</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        required
+                        placeholder="e.g., support_email or announcement_banner"
+                        value={newSettingKey}
+                        onChange={(e) => setNewSettingKey(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Description</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="Short description of this setting"
+                        value={newSettingDesc}
+                        onChange={(e) => setNewSettingDesc(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Value (JSON or plain text) *</label>
+                    <textarea
+                      className="form-control"
+                      rows={3}
+                      required
+                      placeholder='e.g., {"enabled": true} or plain text'
+                      value={newSettingVal}
+                      onChange={(e) => setNewSettingVal(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary">
+                    <Plus size={15} /> Save Setting
+                  </button>
                 </div>
-                <button type="submit" className="btn btn-primary">
-                  Save Portal Settings
-                </button>
+              </form>
+
+              <div className="card">
+                <div className="card-body">
+                  <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>
+                    Configured Settings ({settings.length})
+                  </h3>
+                  {settings.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-text-muted)' }}>No settings found.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {settings.map((s) => (
+                        <div
+                          key={s.key}
+                          style={{
+                            padding: 14,
+                            borderRadius: 10,
+                            border: '1px solid var(--color-border-light)',
+                            background: 'var(--color-surface-hover)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            <div>
+                              <strong style={{ fontSize: 14.5 }}>{s.key}</strong>
+                              {s.description && (
+                                <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>{s.description}</div>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => {
+                                  setNewSettingKey(s.key);
+                                  setNewSettingDesc(s.description || '');
+                                  setNewSettingVal(
+                                    typeof s.value === 'string' ? s.value : JSON.stringify(s.value, null, 2)
+                                  );
+                                }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                onClick={async () => {
+                                  if (!window.confirm(`Delete setting "${s.key}"?`)) return;
+                                  try {
+                                    const supabase = getSupabaseClient();
+                                    if (!supabase) throw new Error('Supabase client unavailable.');
+                                    const { error } = await supabase
+                                      .from('platform_settings')
+                                      .delete()
+                                      .eq('key', s.key);
+                                    if (error) throw error;
+                                    setSettings((prev) => prev.filter((item) => item.key !== s.key));
+                                    showToast(`Deleted setting "${s.key}".`, 'info');
+                                  } catch (err) {
+                                    showToast(err.message || 'Could not delete setting.', 'error');
+                                  }
+                                }}
+                              >
+                                <Trash2 size={14} /> Delete
+                              </button>
+                            </div>
+                          </div>
+                          <pre
+                            style={{
+                              margin: '8px 0 0',
+                              padding: 8,
+                              borderRadius: 6,
+                              background: 'var(--color-surface)',
+                              fontSize: 12,
+                              overflowX: 'auto'
+                            }}
+                          >
+                            {typeof s.value === 'string' ? s.value : JSON.stringify(s.value, null, 2)}
+                          </pre>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            </form>
+
+              <form onSubmit={handleSaveSetting} className="card">
+                <div className="card-body">
+                  <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>Community Guidelines Quick Editor</h3>
+                  <div className="form-group">
+                    <label className="form-label">Policy Payload</label>
+                    <textarea
+                      className="form-control"
+                      rows={5}
+                      value={guidelinesText}
+                      onChange={(e) => setGuidelinesText(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary">
+                    Save Community Guidelines
+                  </button>
+                </div>
+              </form>
+            </div>
           )}
         </>
       )}
