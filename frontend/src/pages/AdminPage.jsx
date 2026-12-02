@@ -16,6 +16,7 @@ export default function AdminPage({ section = 'overview' }) {
   const [members, setMembers] = useState([]);
   const [reports, setReports] = useState([]);
   const [moderationPosts, setModerationPosts] = useState([]);
+  const [pendingAnnouncements, setPendingAnnouncements] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [events, setEvents] = useState([]);
   const [eventRegs, setEventRegs] = useState({});
@@ -49,12 +50,16 @@ export default function AdminPage({ section = 'overview' }) {
         const res = await api.get(`/admin/members?q=${encodeURIComponent(memberSearch)}`);
         setMembers(res.members || []);
       } else if (section === 'moderation') {
-        const [repRes, postRes] = await Promise.all([
+        const [repRes, postRes, annRes] = await Promise.all([
           api.get('/admin/reports?status=pending'),
-          api.get('/posts?limit=100')
+          api.get('/posts?limit=100'),
+          api.get('/announcements?includeAll=true&limit=100')
         ]);
         setReports(repRes.reports || []);
         setModerationPosts(postRes.posts || []);
+        setPendingAnnouncements(
+          (annRes.announcements || []).filter((a) => a.status === 'pending' || !a.is_official)
+        );
       } else if (section === 'jobs') {
         const res = await api.get('/jobs?limit=100');
         setJobs(res.jobs || []);
@@ -344,6 +349,65 @@ export default function AdminPage({ section = 'overview' }) {
                             </button>
                             <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleReportAction(r.id, 'dismiss')}>
                               <X size={14} /> Dismiss
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>
+                  Pending Member Announcements ({pendingAnnouncements.length})
+                </h3>
+                {pendingAnnouncements.length === 0 ? (
+                  <div className="card">
+                    <div className="empty-state">
+                      <h3>No pending announcements</h3>
+                      <p>Announcements submitted by community members will appear here for approval.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {pendingAnnouncements.map((a) => (
+                      <div key={a.id} className="card">
+                        <div className="card-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+                          <div style={{ flex: '1 1 320px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+                              <strong>{a.title}</strong>
+                              <span className="badge badge-warning">{a.priority || 'normal'}</span>
+                              {a.author?.full_name && (
+                                <span style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }}>
+                                  Submitted by {a.author.full_name}
+                                </span>
+                              )}
+                            </div>
+                            <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-text-secondary)' }}>{a.content}</p>
+                          </div>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={async () => {
+                                await api.patch(`/announcements/${a.id}/approve`);
+                                showToast('Announcement approved and published!', 'success');
+                                loadSection();
+                              }}
+                            >
+                              <Check size={14} /> Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={async () => {
+                                await api.delete(`/announcements/${a.id}`);
+                                showToast('Announcement removed.', 'info');
+                                loadSection();
+                              }}
+                            >
+                              <Trash2 size={14} /> Reject
                             </button>
                           </div>
                         </div>

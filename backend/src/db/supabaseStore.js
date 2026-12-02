@@ -1000,7 +1000,7 @@ export function createSupabaseStore(req) {
     async approveAnnouncement(id) {
       const { data, error } = await db
         .from('announcements')
-        .update({ status: 'approved' })
+        .update({ status: 'approved', is_official: true })
         .eq('id', id)
         .select()
         .single();
