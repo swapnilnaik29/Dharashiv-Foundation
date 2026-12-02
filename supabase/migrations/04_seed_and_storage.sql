@@ -35,6 +35,17 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- 4. Storage Bucket RLS Policies
+DROP POLICY IF EXISTS "Public read post-media" ON storage.objects;
+DROP POLICY IF EXISTS "Authenticated upload post-media" ON storage.objects;
+DROP POLICY IF EXISTS "Owner delete post-media" ON storage.objects;
+DROP POLICY IF EXISTS "Public read avatars" ON storage.objects;
+DROP POLICY IF EXISTS "Authenticated upload avatars" ON storage.objects;
+DROP POLICY IF EXISTS "Owner update delete avatars" ON storage.objects;
+DROP POLICY IF EXISTS "Public read attachments" ON storage.objects;
+DROP POLICY IF EXISTS "Authenticated upload attachments" ON storage.objects;
+DROP POLICY IF EXISTS "Authenticated upload resumes" ON storage.objects;
+DROP POLICY IF EXISTS "Owner or admin read resumes" ON storage.objects;
+
 CREATE POLICY "Public read post-media"
   ON storage.objects FOR SELECT TO public USING (bucket_id = 'post-media');
 CREATE POLICY "Authenticated upload post-media"

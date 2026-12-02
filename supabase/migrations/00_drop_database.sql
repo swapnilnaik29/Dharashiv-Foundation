@@ -22,7 +22,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres, se
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO anon;
 
--- 4. Remove app storage policies, objects, and buckets (if they exist)
+-- 4. Remove app storage RLS policies (note: Supabase blocks direct SQL DELETE on storage.objects/buckets;
+--    empty or delete buckets via Supabase Dashboard -> Storage if needed)
 DROP POLICY IF EXISTS "Public read post-media" ON storage.objects;
 DROP POLICY IF EXISTS "Authenticated upload post-media" ON storage.objects;
 DROP POLICY IF EXISTS "Owner delete post-media" ON storage.objects;
@@ -33,6 +34,3 @@ DROP POLICY IF EXISTS "Public read attachments" ON storage.objects;
 DROP POLICY IF EXISTS "Authenticated upload attachments" ON storage.objects;
 DROP POLICY IF EXISTS "Authenticated upload resumes" ON storage.objects;
 DROP POLICY IF EXISTS "Owner or admin read resumes" ON storage.objects;
-
-DELETE FROM storage.objects WHERE bucket_id IN ('post-media', 'avatars', 'attachments', 'resumes');
-DELETE FROM storage.buckets WHERE id IN ('post-media', 'avatars', 'attachments', 'resumes');
