@@ -423,6 +423,71 @@ export default function NetworkPage() {
           </button>
         </div>
 
+        {/* Quick Pending Requests Banner on Network Tab */}
+        {activeTab === 'feed' && incomingPending.length > 0 && (
+          <div className="card" style={{ borderColor: 'var(--color-primary-orange)', background: 'var(--color-light-orange)' }}>
+            <div className="card-body" style={{ padding: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 15, color: 'var(--color-primary-brown)' }}>
+                  Pending Connection Requests ({incomingPending.length})
+                </strong>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActiveTab('requests')}>
+                  View All Requests
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {incomingPending.slice(0, 3).map((c) => {
+                  const other = c.requester;
+                  return (
+                    <div
+                      key={c.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 10,
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        background: 'var(--color-surface)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <img
+                          src={getAvatarSrc(other?.avatar_url)}
+                          alt={other?.full_name}
+                          className="avatar"
+                          style={{ width: 38, height: 38 }}
+                        />
+                        <div>
+                          <Link to={`/profile/${other?.id}`} style={{ fontWeight: 700, fontSize: 14 }}>
+                            {other?.full_name}
+                          </Link>
+                          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                            {[other?.profession, other?.taluka].filter(Boolean).join(' • ')}
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => handleAccept(c.id)}>
+                          <Check size={14} /> Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleRemoveConnection(c.id, 'Request declined.')}
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Search + Filter Controls for Social Member Feed */}
         {activeTab === 'feed' && (
           <div className="card">
