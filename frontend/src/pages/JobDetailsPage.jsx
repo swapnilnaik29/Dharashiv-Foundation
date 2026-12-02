@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Briefcase, MapPin, Trash2, Upload } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
+import ResumeThumbnailCard from '../components/ResumeThumbnailCard';
 import { api } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -18,6 +19,32 @@ export default function JobDetailsPage() {
   const [resumeFile, setResumeFile] = useState(null);
   const [coverLetter, setCoverLetter] = useState('');
   const [applying, setApplying] = useState(false);
+
+  const localPreviewUrl = useMemo(() => {
+    if (!resumeFile) return '';
+    return URL.createObjectURL(resumeFile);
+  }, [resumeFile]);
+
+  useEffect(() => {
+    return () => {
+      if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+    };
+  }, [localPreviewUrl]);
+
+  const openSubmittedResume = async (app) => {
+    try {
+      const res = await api.post('/storage/download-url', {
+        applicationId: app.id,
+        storagePath: app.resume_storage_path,
+        filename: app.resume_filename,
+        inline: true
+      });
+      const url = res.downloadUrl || res.signedUrl;
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      showToast(err.message || 'Unable to open resume.', 'error');
+    }
+  };
 
   const loadJob = useCallback(async () => {
     setLoading(true);
@@ -149,14 +176,23 @@ export default function JobDetailsPage() {
             <div className="card">
               <div className="card-body">
                 {job.has_applied ? (
-                  <div>
-                    <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Application Submitted</h3>
-                    <p style={{ margin: 0, color: 'var(--color-text-secondary)', fontSize: 14 }}>
-                      Current Status:{' '}
-                      <span className="badge badge-info" style={{ textTransform: 'uppercase' }}>
-                        {job.my_application?.status || 'submitted'}
-                      </span>
-                    </p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div>
+                      <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>Application Submitted</h3>
+                      <p style={{ margin: 0, color: 'var(--color-text-secondary)', fontSize: 14 }}>
+                        Current Status:{' '}
+                        <span className="badge badge-info" style={{ textTransform: 'uppercase' }}>
+                          {job.my_application?.status || 'submitted'}
+                        </span>
+                      </p>
+                    </div>
+                    {job.my_application?.resume_storage_path && (
+                      <ResumeThumbnailCard
+                        filename={job.my_application.resume_filename || 'Resume.pdf'}
+                        subtitle="Click to open in Chrome"
+                        onOpen={() => openSubmittedResume(job.my_application)}
+                      />
+                    )}
                   </div>
                 ) : (
                   <form onSubmit={handleApply}>
@@ -173,6 +209,16 @@ export default function JobDetailsPage() {
                           onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
                         />
                       </label>
+                      {resumeFile && (
+                        <div style={{ marginTop: 10 }}>
+                          <ResumeThumbnailCard
+                            filename={resumeFile.name}
+                            previewUrl={localPreviewUrl}
+                            subtitle="Click to preview in Chrome"
+                            onOpen={() => window.open(localPreviewUrl, '_blank', 'noopener,noreferrer')}
+                          />
+                        </div>
+                      )}
                     </div>
 
                     <div className="form-group">

@@ -14,7 +14,9 @@ router.post(
   writeRateLimiter,
   asyncHandler(async (req, res) => {
     const store = getStore(req);
-    const { target_type = 'post', target_id, reason, details } = req.body;
+    const target_type = req.body.target_type || req.body.targetType || 'post';
+    const target_id = req.body.target_id || req.body.targetId;
+    const { reason, details } = req.body;
 
     if (!target_id || !reason) {
       return res.status(400).json({ error: 'target_id and reason are required.' });

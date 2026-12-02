@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Download } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
+import ResumeThumbnailCard from '../components/ResumeThumbnailCard';
 import { api } from '../config/api';
 import { useToast } from '../context/ToastContext';
 import { APPLICATION_STATUSES } from '../config/constants';
@@ -49,17 +49,18 @@ export default function ApplicationsPage() {
     }
   };
 
-  const handleDownloadResume = async (appId, storagePath, filename) => {
+  const handleOpenResume = async (appId, storagePath, filename) => {
     try {
       const res = await api.post('/storage/download-url', {
         applicationId: appId,
         storagePath,
-        filename
+        filename,
+        inline: true
       });
       const targetUrl = res.downloadUrl || res.signedUrl;
       if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      showToast(err.message || 'Unable to download resume.', 'error');
+      showToast(err.message || 'Unable to open resume.', 'error');
     }
   };
 
@@ -112,17 +113,15 @@ export default function ApplicationsPage() {
                       {app.job?.company_name} • Applied on {formatDate(app.created_at)}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                     <span className="badge badge-info" style={{ textTransform: 'uppercase' }}>
                       {app.status}
                     </span>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => handleDownloadResume(app.id, app.resume_storage_path, app.resume_filename)}
-                    >
-                      <Download size={14} /> Resume
-                    </button>
+                    <ResumeThumbnailCard
+                      filename={app.resume_filename || 'Resume.pdf'}
+                      subtitle="Click to open in Chrome"
+                      onOpen={() => handleOpenResume(app.id, app.resume_storage_path, app.resume_filename)}
+                    />
                   </div>
                 </div>
               </div>
@@ -155,7 +154,7 @@ export default function ApplicationsPage() {
                   )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <select
                     className="form-control"
                     style={{ width: 'auto' }}
@@ -168,13 +167,11 @@ export default function ApplicationsPage() {
                       </option>
                     ))}
                   </select>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => handleDownloadResume(app.id, app.resume_storage_path)}
-                  >
-                    <Download size={14} /> Resume
-                  </button>
+                  <ResumeThumbnailCard
+                    filename={app.resume_filename || 'Resume.pdf'}
+                    subtitle="Click to open in Chrome"
+                    onOpen={() => handleOpenResume(app.id, app.resume_storage_path, app.resume_filename)}
+                  />
                 </div>
               </div>
             </div>

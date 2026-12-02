@@ -83,7 +83,7 @@ router.get(
       return res.status(404).json({ error: 'Local storage download is disabled.' });
     }
 
-    const { bucket, path: storagePath, filename, expires, sig } = req.query;
+    const { bucket, path: storagePath, filename, inline = '1', expires, sig } = req.query;
     if (!bucket || !storagePath || !sig) {
       return res.status(400).json({ error: 'Missing download signature parameters.' });
     }
@@ -105,6 +105,10 @@ router.get(
       return res.status(404).json({ error: 'File not found.' });
     }
 
+    if (String(inline) === '1') {
+      res.setHeader('Content-Disposition', `inline; filename="${String(filename || 'resume.pdf').replace(/"/g, '')}"`);
+      return res.sendFile(fullPath);
+    }
     res.download(fullPath, String(filename || 'resume.pdf'));
   })
 );
@@ -165,7 +169,7 @@ router.post(
 router.post(
   '/download-url',
   asyncHandler(async (req, res) => {
-    const { applicationId, storagePath, filename } = req.body;
+    const { applicationId, storagePath, filename, inline = true } = req.body;
     if (!storagePath) {
       return res.status(400).json({ error: 'Missing storagePath parameter.' });
     }
@@ -179,13 +183,14 @@ router.post(
     });
 
     if (!isAuthorized) {
-      return res.status(403).json({ error: 'Forbidden: You are not authorized to download this file.' });
+      return res.status(403).json({ error: 'Forbidden: You are not authorized to access this file.' });
     }
 
     const downloadUrl = await createSignedDownloadUrl({
       bucket: env.storageBuckets.RESUMES,
       storagePath,
       filename,
+      inline: Boolean(inline),
       baseUrl: getBaseUrl(req),
       dbClient: env.storageMode === 'supabase' ? (supabaseAdmin || getDbClient(req)) : null
     });

@@ -71,7 +71,7 @@ export async function uploadObject({ bucket, storagePath, buffer, contentType, b
   return { fileUrl, storagePath };
 }
 
-export async function createSignedDownloadUrl({ bucket, storagePath, filename, baseUrl, dbClient }) {
+export async function createSignedDownloadUrl({ bucket, storagePath, filename, inline = true, baseUrl, dbClient }) {
   if (env.storageMode === 'local') {
     const fullPath = resolveSafeBucketPath(bucket, storagePath);
     if (!fs.existsSync(fullPath)) {
@@ -84,15 +84,17 @@ export async function createSignedDownloadUrl({ bucket, storagePath, filename, b
       bucket,
       path: storagePath,
       filename: safeFilename,
+      inline: inline ? '1' : '0',
       expires: String(expires),
       sig
     });
     return `${baseUrl}/api/v1/storage/local-download?${qs.toString()}`;
   }
 
+  const options = inline ? {} : { download: filename || 'resume.pdf' };
   const { data, error } = await dbClient.storage
     .from(bucket)
-    .createSignedUrl(storagePath, 300, { download: filename || 'resume.pdf' });
+    .createSignedUrl(storagePath, 300, options);
 
   if (error || !data?.signedUrl) {
     throw Object.assign(new Error(error?.message || 'Failed to generate signed download URL.'), {

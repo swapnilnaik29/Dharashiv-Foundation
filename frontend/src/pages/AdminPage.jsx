@@ -15,6 +15,7 @@ export default function AdminPage({ section = 'overview' }) {
   const [stats, setStats] = useState({});
   const [members, setMembers] = useState([]);
   const [reports, setReports] = useState([]);
+  const [moderationPosts, setModerationPosts] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [events, setEvents] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
@@ -44,8 +45,12 @@ export default function AdminPage({ section = 'overview' }) {
         const res = await api.get(`/admin/members?q=${encodeURIComponent(memberSearch)}`);
         setMembers(res.members || []);
       } else if (section === 'moderation') {
-        const res = await api.get('/admin/reports?status=pending');
-        setReports(res.reports || []);
+        const [repRes, postRes] = await Promise.all([
+          api.get('/admin/reports?status=pending'),
+          api.get('/posts?limit=100')
+        ]);
+        setReports(repRes.reports || []);
+        setModerationPosts(postRes.posts || []);
       } else if (section === 'jobs') {
         const res = await api.get('/jobs?limit=100');
         setJobs(res.jobs || []);
@@ -267,35 +272,95 @@ export default function AdminPage({ section = 'overview' }) {
           )}
 
           {section === 'moderation' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {reports.length === 0 ? (
-                <div className="card">
-                  <div className="empty-state">
-                    <h3>No pending reports</h3>
-                    <p>Community content moderation queue is clear.</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+              <div>
+                <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>Reported Items ({reports.length})</h3>
+                {reports.length === 0 ? (
+                  <div className="card">
+                    <div className="empty-state">
+                      <h3>No pending reports</h3>
+                      <p>Reported posts, comments, or profiles will appear here.</p>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                reports.map((r) => (
-                  <div key={r.id} className="card">
-                    <div className="card-body" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
-                      <div>
-                        <span className="badge badge-warning">{r.target_type}</span>
-                        <h4 style={{ margin: '8px 0 4px' }}>{r.reason}</h4>
-                        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-text-secondary)' }}>{r.details || 'No details'}</p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {reports.map((r) => (
+                      <div key={r.id} className="card">
+                        <div className="card-body" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
+                          <div style={{ flex: '1 1 320px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <span className="badge badge-warning">{r.target_type}</span>
+                              <span style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }}>
+                                Reported by {r.reporter?.full_name || 'Member'}
+                              </span>
+                            </div>
+                            <h4 style={{ margin: '8px 0 4px' }}>{r.reason}</h4>
+                            {r.details && (
+                              <p style={{ margin: '0 0 8px', fontSize: 13.5, color: 'var(--color-text-secondary)' }}>
+                                {r.details}
+                              </p>
+                            )}
+                            {r.target && (
+                              <div
+                                style={{
+                                  padding: 10,
+                                  borderRadius: 10,
+                                  background: 'var(--color-surface-hover)',
+                                  border: '1px solid var(--color-border-light)',
+                                  fontSize: 13
+                                }}
+                              >
+                                <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                                  {r.target.author?.full_name || r.target.title || 'Reported Content'}
+                                </div>
+                                <div>{r.target.content || r.target.description || ''}</div>
+                              </div>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => handleReportAction(r.id, 'resolve')}>
+                              <Check size={14} /> Remove &amp; Resolve
+                            </button>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleReportAction(r.id, 'dismiss')}>
+                              <X size={14} /> Dismiss
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => handleReportAction(r.id, 'resolve')}>
-                          <Check size={14} /> Resolve
-                        </button>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleReportAction(r.id, 'dismiss')}>
-                          <X size={14} /> Dismiss
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>Community Posts Moderation ({moderationPosts.length})</h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {moderationPosts.map((p) => (
+                    <div key={p.id} className="card">
+                      <div className="card-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+                        <div style={{ flex: '1 1 320px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                            <strong>{p.author?.full_name || 'Member'}</strong>
+                            <span className="badge badge-orange">{p.category}</span>
+                          </div>
+                          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-text-secondary)' }}>{p.content}</p>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={async () => {
+                            await api.delete(`/posts/${p.id}`);
+                            showToast('Post removed.', 'info');
+                            loadSection();
+                          }}
+                        >
+                          <Trash2 size={14} /> Delete Post
                         </button>
                       </div>
                     </div>
-                  </div>
-                ))
-              )}
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 

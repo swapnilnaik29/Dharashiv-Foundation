@@ -29,6 +29,19 @@ export default function FeedPage() {
   const [reportTargetId, setReportTargetId] = useState(null);
   const [reportReason, setReportReason] = useState('Spam or misleading content');
   const [reportDetails, setReportDetails] = useState('');
+  const [selectedPost, setSelectedPost] = useState(null);
+
+  const openPostModal = async (post) => {
+    setSelectedPost(post);
+    if (!commentsByPost[post.id]) {
+      try {
+        const res = await api.get(`/posts/${post.id}/comments`);
+        setCommentsByPost((prev) => ({ ...prev, [post.id]: res.comments || [] }));
+      } catch {
+        // silent
+      }
+    }
+  };
 
   const loadPosts = useCallback(async () => {
     setLoading(true);
@@ -82,6 +95,9 @@ export default function FeedPage() {
       setPosts((prev) =>
         prev.map((p) => (p.id === postId ? { ...p, is_liked: res.liked, likes_count: res.likes_count } : p))
       );
+      setSelectedPost((prev) =>
+        prev && prev.id === postId ? { ...prev, is_liked: res.liked, likes_count: res.likes_count } : prev
+      );
     } catch (err) {
       showToast(err.message || 'Unable to update like.', 'error');
     }
@@ -111,6 +127,9 @@ export default function FeedPage() {
       }));
       setPosts((prev) =>
         prev.map((p) => (p.id === postId ? { ...p, comments_count: res.comments_count } : p))
+      );
+      setSelectedPost((prev) =>
+        prev && prev.id === postId ? { ...prev, comments_count: res.comments_count } : prev
       );
       setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
     } catch (err) {
@@ -295,21 +314,27 @@ export default function FeedPage() {
                     </div>
                   </div>
 
-                  <p style={{ margin: '14px 0', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{post.content}</p>
+                  <div
+                    onClick={() => openPostModal(post)}
+                    style={{ cursor: 'pointer' }}
+                    title="Click to open post & comments"
+                  >
+                    <p style={{ margin: '14px 0', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{post.content}</p>
 
-                  {post.media_url && (
-                    <img
-                      src={post.media_url}
-                      alt="Post attachment"
-                      style={{
-                        borderRadius: 12,
-                        maxHeight: 420,
-                        width: '100%',
-                        objectFit: 'cover',
-                        marginBottom: 14
-                      }}
-                    />
-                  )}
+                    {post.media_url && (
+                      <img
+                        src={post.media_url}
+                        alt="Post attachment"
+                        style={{
+                          borderRadius: 12,
+                          maxHeight: 420,
+                          width: '100%',
+                          objectFit: 'cover',
+                          marginBottom: 14
+                        }}
+                      />
+                    )}
+                  </div>
 
                   <div
                     style={{
@@ -388,6 +413,113 @@ export default function FeedPage() {
           })
         )}
       </div>
+
+      {/* Post Detail Popup with Scrollable Comments */}
+      <Modal
+        isOpen={Boolean(selectedPost)}
+        onClose={() => setSelectedPost(null)}
+        title={selectedPost?.author?.full_name ? `Post by ${selectedPost.author.full_name}` : 'Post Details'}
+        maxWidth={680}
+      >
+        {selectedPost && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <img
+                  src={getAvatarSrc(selectedPost.author?.avatar_url)}
+                  alt={selectedPost.author?.full_name}
+                  className="avatar"
+                  style={{ width: 42, height: 42 }}
+                />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 15 }}>{selectedPost.author?.full_name || 'Member'}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }}>
+                    {[selectedPost.author?.profession, selectedPost.author?.taluka, timeAgo(selectedPost.created_at)]
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </div>
+                </div>
+              </div>
+              <span className="badge badge-orange">{selectedPost.category}</span>
+            </div>
+
+            <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{selectedPost.content}</p>
+
+            {selectedPost.media_url && (
+              <img
+                src={selectedPost.media_url}
+                alt="Post media"
+                style={{ borderRadius: 12, maxHeight: 360, width: '100%', objectFit: 'contain', background: 'var(--color-surface-hover)' }}
+              />
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 10, borderBottom: '1px solid var(--color-border-light)' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${selectedPost.is_liked ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => handleToggleLike(selectedPost.id)}
+              >
+                <Heart size={15} /> {selectedPost.likes_count || 0} Likes
+              </button>
+              <span style={{ fontSize: 13.5, color: 'var(--color-text-secondary)', fontWeight: 600 }}>
+                {selectedPost.comments_count || 0} Comments
+              </span>
+            </div>
+
+            {/* Scrollable Comments at Bottom */}
+            <div
+              style={{
+                maxHeight: 260,
+                overflowY: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                paddingRight: 4
+              }}
+            >
+              {(commentsByPost[selectedPost.id] || []).length === 0 ? (
+                <div style={{ fontSize: 13.5, color: 'var(--color-text-muted)', padding: '8px 0' }}>
+                  No comments yet. Be the first to reply!
+                </div>
+              ) : (
+                (commentsByPost[selectedPost.id] || []).map((c) => (
+                  <div
+                    key={c.id}
+                    style={{
+                      padding: '9px 12px',
+                      borderRadius: 10,
+                      background: 'var(--color-surface-hover)',
+                      fontSize: 13.5
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>{c.author?.full_name || 'Member'}</div>
+                    <div>{c.content}</div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Write a comment..."
+                value={commentInputs[selectedPost.id] || ''}
+                onChange={(e) => setCommentInputs((prev) => ({ ...prev, [selectedPost.id]: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddComment(selectedPost.id);
+                  }
+                }}
+              />
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => handleAddComment(selectedPost.id)}>
+                Reply
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal isOpen={Boolean(reportTargetId)} onClose={() => setReportTargetId(null)} title="Report Post">
         <form onSubmit={handleSubmitReport}>
