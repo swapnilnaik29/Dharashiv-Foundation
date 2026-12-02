@@ -179,6 +179,7 @@ export function getSqliteDb() {
       taluka TEXT NOT NULL,
       category TEXT NOT NULL,
       capacity INTEGER,
+      event_cost TEXT NOT NULL DEFAULT 'Free',
       attendees_count INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'upcoming',
       created_at TEXT NOT NULL,
@@ -285,6 +286,11 @@ export function getSqliteDb() {
   }
   if (!msgCols.includes('attachment_name')) {
     db.exec('ALTER TABLE messages ADD COLUMN attachment_name TEXT;');
+  }
+
+  const eventCols = db.prepare('PRAGMA table_info(events)').all().map((c) => c.name);
+  if (!eventCols.includes('event_cost')) {
+    db.exec("ALTER TABLE events ADD COLUMN event_cost TEXT NOT NULL DEFAULT 'Free';");
   }
 
   dbInstance = db;

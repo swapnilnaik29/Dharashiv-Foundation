@@ -29,12 +29,13 @@ router.post(
   writeRateLimiter,
   asyncHandler(async (req, res) => {
     const store = getStore(req);
-    const { title, description, event_date, venue, taluka, category, capacity } = req.body;
+    const { title, description, event_date, venue, taluka, category, capacity, event_cost } = req.body;
 
     if (!title || !description || !event_date || !venue || !taluka || !category) {
       return res.status(400).json({ error: 'Missing required event details.' });
     }
 
+    const parsedCapacity = parseInt(capacity, 10);
     const event = await store.createEvent({
       organizerId: req.user.id,
       eventData: {
@@ -44,7 +45,8 @@ router.post(
         venue: venue.trim(),
         taluka,
         category,
-        capacity: parseInt(capacity, 10) || 100
+        capacity: Number.isFinite(parsedCapacity) && parsedCapacity > 0 ? parsedCapacity : 100,
+        event_cost: event_cost ? String(event_cost).trim() : 'Free'
       }
     });
     res.status(201).json({ event });

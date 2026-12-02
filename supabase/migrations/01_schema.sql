@@ -165,6 +165,7 @@ CREATE TABLE public.events (
   taluka TEXT NOT NULL CHECK (taluka IN ('Dharashiv', 'Tuljapur', 'Omerga', 'Kalamb', 'Paranda', 'Bhum', 'Lohara', 'Washi')),
   category TEXT NOT NULL,
   capacity INT NOT NULL DEFAULT 100,
+  event_cost TEXT NOT NULL DEFAULT 'Free',
   attendees_count INT NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'upcoming' CHECK (status IN ('upcoming', 'ongoing', 'completed', 'cancelled')),
   banner_url TEXT,

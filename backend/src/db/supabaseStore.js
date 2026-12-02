@@ -938,6 +938,16 @@ export function createSupabaseStore(req) {
         .maybeSingle();
       if (existing) return { registered: true, alreadyRegistered: true };
 
+      const { data: ev } = await db
+        .from('events')
+        .select('capacity, attendees_count')
+        .eq('id', eventId)
+        .maybeSingle();
+      if (!ev) throw Object.assign(new Error('Event not found.'), { status: 404 });
+      if (ev.capacity && ev.attendees_count >= ev.capacity) {
+        throw Object.assign(new Error('Event registration is full.'), { status: 400 });
+      }
+
       const { error } = await db.from('event_registrations').insert({
         event_id: eventId,
         user_id: userId,

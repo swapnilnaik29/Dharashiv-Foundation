@@ -32,7 +32,9 @@ export default function AdminPage({ section = 'overview' }) {
     venue: '',
     taluka: TALUKAS[0],
     category: DEFAULT_CATEGORIES[0],
-    capacity: 150
+    capacity: 100,
+    costType: 'free',
+    costAmount: ''
   });
   const [annForm, setAnnForm] = useState({ title: '', content: '', priority: 'normal' });
   const [guidelinesText, setGuidelinesText] = useState('');
@@ -108,8 +110,23 @@ export default function AdminPage({ section = 'overview' }) {
 
   const handleCreateEvent = async (e) => {
     e.preventDefault();
+    if (eventForm.costType === 'paid' && (!eventForm.costAmount || Number(eventForm.costAmount) <= 0)) {
+      showToast('Please enter a valid event fee in Rs.', 'error');
+      return;
+    }
+    const formattedCost =
+      eventForm.costType === 'paid' ? `Rs ${Number(eventForm.costAmount)}` : 'Free';
     try {
-      await api.post('/events', eventForm);
+      await api.post('/events', {
+        title: eventForm.title,
+        description: eventForm.description,
+        event_date: eventForm.event_date,
+        venue: eventForm.venue,
+        taluka: eventForm.taluka,
+        category: eventForm.category,
+        capacity: Number(eventForm.capacity) || 100,
+        event_cost: formattedCost
+      });
       setEventForm({
         title: '',
         description: '',
@@ -117,7 +134,9 @@ export default function AdminPage({ section = 'overview' }) {
         venue: '',
         taluka: TALUKAS[0],
         category: DEFAULT_CATEGORIES[0],
-        capacity: 150
+        capacity: 100,
+        costType: 'free',
+        costAmount: ''
       });
       showToast('Event created!', 'success');
       loadSection();
@@ -443,6 +462,44 @@ export default function AdminPage({ section = 'overview' }) {
                       ))}
                     </select>
                   </div>
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label className="form-label">Maximum Registration Count *</label>
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        className="form-control"
+                        value={eventForm.capacity}
+                        onChange={(e) => setEventForm({ ...eventForm, capacity: e.target.value })}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Event Cost *</label>
+                      <select
+                        className="form-control"
+                        value={eventForm.costType}
+                        onChange={(e) => setEventForm({ ...eventForm, costType: e.target.value })}
+                      >
+                        <option value="free">Free</option>
+                        <option value="paid">Paid (in Rs)</option>
+                      </select>
+                    </div>
+                  </div>
+                  {eventForm.costType === 'paid' && (
+                    <div className="form-group">
+                      <label className="form-label">Ticket Price (in Rs) *</label>
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        className="form-control"
+                        placeholder="e.g., 250"
+                        value={eventForm.costAmount}
+                        onChange={(e) => setEventForm({ ...eventForm, costAmount: e.target.value })}
+                      />
+                    </div>
+                  )}
                   <div className="form-group">
                     <label className="form-label">Description *</label>
                     <textarea
@@ -469,6 +526,9 @@ export default function AdminPage({ section = 'overview' }) {
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                               <span style={{ fontWeight: 700 }}>{ev.title}</span>
+                              <span className={`badge ${ev.event_cost && ev.event_cost !== 'Free' ? 'badge-info' : 'badge-success'}`}>
+                                {ev.event_cost || 'Free'}
+                              </span>
                               <span className="badge badge-orange">
                                 {ev.attendees_count ?? 0} / {ev.capacity || 100} registered
                               </span>

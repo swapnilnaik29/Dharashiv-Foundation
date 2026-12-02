@@ -58,11 +58,16 @@ export default function EventsPage() {
               <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                   <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{ev.title}</h3>
-                  {ev.is_registered && (
-                    <span className="badge badge-success">
-                      <Check size={12} /> Registered
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span className={`badge ${ev.event_cost && ev.event_cost !== 'Free' ? 'badge-info' : 'badge-success'}`}>
+                      {ev.event_cost || 'Free'}
                     </span>
-                  )}
+                    {ev.is_registered && (
+                      <span className="badge badge-success">
+                        <Check size={12} /> Registered
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13.5, color: 'var(--color-text-secondary)' }}>
@@ -74,7 +79,7 @@ export default function EventsPage() {
                     {ev.taluka ? ` • ${ev.taluka}` : ''}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <Users size={14} color="#A83208" /> {ev.attendees_count ?? ev.going_count ?? 0} registered
+                    <Users size={14} color="#A83208" /> {ev.attendees_count ?? ev.going_count ?? 0} / {ev.capacity || 100} registered
                   </span>
                 </div>
 
@@ -85,11 +90,15 @@ export default function EventsPage() {
                 <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 8 }}>
                   <button
                     type="button"
-                    disabled={ev.is_registered}
+                    disabled={ev.is_registered || (ev.capacity && (ev.attendees_count ?? 0) >= ev.capacity)}
                     className={`btn btn-sm ${ev.is_registered ? 'btn-secondary' : 'btn-primary'}`}
                     onClick={() => handleRegister(ev.id)}
                   >
-                    {ev.is_registered ? 'Registered' : 'Register for Event'}
+                    {ev.is_registered
+                      ? 'Registered'
+                      : ev.capacity && (ev.attendees_count ?? 0) >= ev.capacity
+                        ? 'Registration Full'
+                        : 'Register for Event'}
                   </button>
                 </div>
               </div>

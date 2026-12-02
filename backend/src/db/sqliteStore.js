@@ -1029,8 +1029,8 @@ export const sqliteStore = {
     const id = uid();
     const now = nowIso();
     db.prepare(`
-      INSERT INTO events (id, organizer_id, title, description, event_date, venue, taluka, category, capacity, attendees_count, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'upcoming', ?, ?)
+      INSERT INTO events (id, organizer_id, title, description, event_date, venue, taluka, category, capacity, event_cost, attendees_count, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'upcoming', ?, ?)
     `).run(
       id,
       organizerId,
@@ -1041,6 +1041,7 @@ export const sqliteStore = {
       eventData.taluka,
       eventData.category,
       eventData.capacity || 100,
+      eventData.event_cost || 'Free',
       now,
       now
     );
@@ -1054,6 +1055,11 @@ export const sqliteStore = {
       .get(eventId, userId);
     if (existing) {
       return { registered: true, alreadyRegistered: true };
+    }
+    const ev = db.prepare('SELECT capacity, attendees_count FROM events WHERE id = ?').get(eventId);
+    if (!ev) throw Object.assign(new Error('Event not found.'), { status: 404 });
+    if (ev.capacity && ev.attendees_count >= ev.capacity) {
+      throw Object.assign(new Error('Event registration is full.'), { status: 400 });
     }
     db.prepare(
       "INSERT INTO event_registrations (id, event_id, user_id, status, created_at) VALUES (?, ?, ?, 'registered', ?)"
