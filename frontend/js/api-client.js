@@ -34,6 +34,11 @@ export async function apiRequest(path, { method = 'GET', body, isFormData = fals
   }
 
   const baseUrl = CONFIG.API_BASE_URL.replace(/\/+$/, '');
+  if (!baseUrl) {
+    throw new Error(
+      'API_BASE_URL is not configured. Set API_BASE_URL in Vercel Environment Variables or frontend/.env.'
+    );
+  }
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
 
   let response;

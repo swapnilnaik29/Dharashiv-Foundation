@@ -46,12 +46,15 @@ export function createApp() {
     cors({
       origin(origin, callback) {
         if (!origin) return callback(null, true);
+        const normalized = origin.replace(/\/+$/, '');
+        const isLocalOrigin =
+          normalized.startsWith('http://localhost:') ||
+          normalized.startsWith('http://127.0.0.1:');
+
         if (
           env.allowedOrigins.includes('*') ||
-          env.allowedOrigins.includes(origin) ||
-          origin.endsWith('.vercel.app') ||
-          origin.startsWith('http://localhost:') ||
-          origin.startsWith('http://127.0.0.1:')
+          env.allowedOrigins.includes(normalized) ||
+          (env.nodeEnv !== 'production' && isLocalOrigin)
         ) {
           return callback(null, true);
         }

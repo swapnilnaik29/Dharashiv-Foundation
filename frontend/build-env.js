@@ -28,15 +28,22 @@ function loadDotEnv(filePath) {
 const fileEnv = loadDotEnv(path.join(__dirname, '.env'));
 
 const publicEnv = {
-  SUPABASE_URL:
-    process.env.SUPABASE_URL || fileEnv.SUPABASE_URL || 'https://bjioyqewdtmyxzitrybr.supabase.co',
-  SUPABASE_ANON_KEY:
-    process.env.SUPABASE_ANON_KEY ||
-    fileEnv.SUPABASE_ANON_KEY ||
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJqaW95cWV3ZHRteXh6aXRyeWJyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxOTg1MTgsImV4cCI6MjExMTc3NDUxOH0.fft1y_On5XodNa7x22B6NObJFvQ0rXQRJCvR35ptjYw',
-  API_BASE_URL: process.env.API_BASE_URL || fileEnv.API_BASE_URL || ''
+  SUPABASE_URL: (process.env.SUPABASE_URL || fileEnv.SUPABASE_URL || '').trim(),
+  SUPABASE_ANON_KEY: (process.env.SUPABASE_ANON_KEY || fileEnv.SUPABASE_ANON_KEY || '').trim(),
+  API_BASE_URL: (process.env.API_BASE_URL || fileEnv.API_BASE_URL || '').trim()
 };
 
-const output = `// Auto-generated from frontend environment configuration\nexport const ENV = ${JSON.stringify(publicEnv, null, 2)};\n`;
+if (!publicEnv.API_BASE_URL) {
+  console.warn(
+    '⚠️  API_BASE_URL is not set. Configure API_BASE_URL in Vercel Environment Variables or frontend/.env.'
+  );
+}
+if (!publicEnv.SUPABASE_URL || !publicEnv.SUPABASE_ANON_KEY) {
+  console.warn(
+    '⚠️  SUPABASE_URL or SUPABASE_ANON_KEY is not set. Configure them in Vercel Environment Variables or frontend/.env.'
+  );
+}
+
+const output = `// Auto-generated from environment configuration\nexport const ENV = ${JSON.stringify(publicEnv, null, 2)};\n`;
 fs.writeFileSync(path.join(__dirname, 'js', 'env.js'), output, 'utf8');
 console.log('Generated frontend/js/env.js');

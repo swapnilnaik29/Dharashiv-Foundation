@@ -24,4 +24,4 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: ALLOWED_ORIGINS
-        value: https://dharashiv-foundation-seven.vercel.app
+        sync: false

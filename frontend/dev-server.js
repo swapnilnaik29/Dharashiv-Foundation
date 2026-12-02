@@ -57,20 +57,13 @@ const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url, `http://${req.headers.host}`);
   let pathname = decodeURIComponent(reqUrl.pathname);
 
-  // Dynamically serve /js/env.js from frontend/.env
+  // Dynamically serve /js/env.js strictly from frontend/.env or process.env
   if (pathname === '/js/env.js') {
     const currentEnv = loadFrontendEnv();
     const publicConfig = {
-      SUPABASE_URL:
-        process.env.SUPABASE_URL ||
-        currentEnv.SUPABASE_URL ||
-        'https://oikkzgcdsianrlnmctdu.supabase.co',
-      SUPABASE_ANON_KEY:
-        process.env.SUPABASE_ANON_KEY ||
-        currentEnv.SUPABASE_ANON_KEY ||
-        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pa2t6Z2Nkc2lhbnJsbm1jdGR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxODEwNzMsImV4cCI6MjEwODc1NzA3M30.5Z33vESrMA-WN-Lfgb_hmnBD0PJ8KOcG6rGA85m1fUA',
-      API_BASE_URL:
-        process.env.API_BASE_URL || currentEnv.API_BASE_URL || 'http://127.0.0.1:8080/api/v1'
+      SUPABASE_URL: (process.env.SUPABASE_URL || currentEnv.SUPABASE_URL || '').trim(),
+      SUPABASE_ANON_KEY: (process.env.SUPABASE_ANON_KEY || currentEnv.SUPABASE_ANON_KEY || '').trim(),
+      API_BASE_URL: (process.env.API_BASE_URL || currentEnv.API_BASE_URL || '').trim()
     };
     res.writeHead(200, {
       'Content-Type': 'application/javascript; charset=utf-8',

@@ -66,17 +66,17 @@ Before deploying to the cloud, you can verify everything locally with zero cloud
 2. Create (or edit) an **OAuth 2.0 Client ID** (Application type: **Web application**):
    - **Authorized JavaScript origins:**
      - `http://127.0.0.1:3000`
-     - `https://your-vercel-app.vercel.app` *(update after Step 4)*
+     - `https://dharashiv-foundation-jade.vercel.app`
    - **Authorized redirect URIs:**
      - `https://<your-supabase-project-ref>.supabase.co/auth/v1/callback`
 3. Copy the **Client ID** and **Client Secret**.
 4. In **Supabase -> Authentication -> Providers -> Google**, toggle **Enable Sign in with Google** and paste the Client ID and Client Secret, then click **Save**.
 5. In **Supabase -> Authentication -> URL Configuration**:
-   - **Site URL:** `https://your-vercel-app.vercel.app`
+   - **Site URL:** `https://dharashiv-foundation-jade.vercel.app`
    - **Redirect URLs:** add:
      - `http://127.0.0.1:3000/auth-callback.html`
-     - `https://your-vercel-app.vercel.app/auth-callback.html`
-     - `https://your-vercel-app.vercel.app/**`
+     - `https://dharashiv-foundation-jade.vercel.app/auth-callback.html`
+     - `https://dharashiv-foundation-jade.vercel.app/**`
 
 ---
 
@@ -120,7 +120,7 @@ cd ..
      | `SUPABASE_URL` | `https://<your-project-ref>.supabase.co` |
      | `SUPABASE_ANON_KEY` | `<your-supabase-anon-key>` |
      | `SUPABASE_SERVICE_ROLE_KEY` | `<your-supabase-service-role-key>` |
-     | `ALLOWED_ORIGINS` | `https://your-vercel-app.vercel.app,http://127.0.0.1:3000` |
+     | `ALLOWED_ORIGINS` | `https://dharashiv-foundation-jade.vercel.app,http://127.0.0.1:3000` |
 
 4. Launch the environment and wait for **Health: Ok**.
 5. Test the backend health endpoint in your browser:
@@ -138,16 +138,13 @@ Vercel serves the frontend over `https://`, so browsers block requests to `http:
 
 ## Step 4: Deploy Frontend on Vercel
 
-### 4.1 Point Frontend to Your Backend API
-You can configure the frontend via **`frontend/.env`** (or Vercel Environment Variables using `frontend/package.json` `build` script `node build-env.js`) or directly in `frontend/js/config.js`:
-1. `SUPABASE_URL` and `SUPABASE_ANON_KEY` (your Supabase project values).
-2. `API_BASE_URL` production URL (your HTTPS Elastic Beanstalk / CloudFront / Render URL + `/api/v1`):
-   ```env
-   SUPABASE_URL=https://<your-project-ref>.supabase.co
-   SUPABASE_ANON_KEY=<your-supabase-anon-key>
-   API_BASE_URL=https://your-https-backend-url/api/v1
-   ```
-   *(If deploying without running a build step on Vercel, also set the production fallback URL in `frontend/js/config.js`.)*
+### 4.1 Configure Vercel Environment Variables (No Predefined Env Variables Assumed)
+In **Vercel Dashboard -> Project Settings -> Environment Variables**, add these 3 variables:
+- `SUPABASE_URL` = `https://<your-project-ref>.supabase.co`
+- `SUPABASE_ANON_KEY` = `<your-supabase-anon-key>`
+- `API_BASE_URL` = `https://<your-https-backend-domain>/api/v1`
+
+During deployment, `vercel.json` runs `node frontend/build-env.js` (or `node build-env.js` if Root Directory is `frontend`) to generate `frontend/js/env.js` from these Environment Variables before serving the static site.
 
 ### 4.2 Push to GitHub & Deploy on Vercel
 1. Commit and push your code to GitHub:
@@ -158,13 +155,13 @@ You can configure the frontend via **`frontend/.env`** (or Vercel Environment Va
    ```
 2. Open [https://vercel.com/dashboard](https://vercel.com/dashboard) -> **Add New... -> Project**.
 3. Import your GitHub repository.
-4. Set **Framework Preset** to **Other** (root `vercel.json` automatically serves `frontend/`, or you can set **Root Directory** to `frontend`).
-5. Click **Deploy** and copy your live Vercel URL (e.g. `https://dharashiv-foundation-seven.vercel.app`).
+4. Leave **Framework Preset** as `Other` (root `vercel.json` builds and outputs `frontend/`, or you can set **Root Directory** to `frontend`).
+5. Click **Deploy** and redeploy after saving Environment Variables so `frontend/js/env.js` is generated.
 
-### 4.3 Whitelist Your Live Vercel URL Everywhere
-Make sure your exact Vercel URL is added to all three places:
+### 4.3 Whitelist Your Live Vercel URL (`https://dharashiv-foundation-jade.vercel.app`)
+Make sure `https://dharashiv-foundation-jade.vercel.app` (without trailing slash) is added to:
 1. **Google Cloud Console -> OAuth Client -> Authorized JavaScript origins**
-2. **Supabase -> Authentication -> URL Configuration** (`Site URL` and `Redirect URLs` with `/auth-callback.html`)
+2. **Supabase -> Authentication -> URL Configuration** (`Site URL` and `Redirect URLs` with `/auth-callback.html` and `/**`)
 3. **AWS Elastic Beanstalk -> Environment properties -> `ALLOWED_ORIGINS`**
 
 ---

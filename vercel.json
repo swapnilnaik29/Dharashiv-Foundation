@@ -1,37 +1,12 @@
 {
-  "version": 2,
-  "builds": [
-    {
-      "src": "frontend/**",
-      "use": "@vercel/static"
-    }
-  ],
-  "routes": [
-    { "src": "^/$", "dest": "/frontend/index.html" },
-    { "src": "^/login$", "dest": "/frontend/login.html" },
-    { "src": "^/register$", "dest": "/frontend/register.html" },
-    { "src": "^/dashboard$", "dest": "/frontend/dashboard.html" },
-    { "src": "^/feed$", "dest": "/frontend/feed.html" },
-    { "src": "^/discover$", "dest": "/frontend/discover.html" },
-    { "src": "^/profile$", "dest": "/frontend/profile.html" },
-    { "src": "^/connections$", "dest": "/frontend/connections.html" },
-    { "src": "^/messages$", "dest": "/frontend/messages.html" },
-    { "src": "^/jobs$", "dest": "/frontend/jobs.html" },
-    { "src": "^/job-details$", "dest": "/frontend/job-details.html" },
-    { "src": "^/applications$", "dest": "/frontend/applications.html" },
-    { "src": "^/events$", "dest": "/frontend/events.html" },
-    { "src": "^/announcements$", "dest": "/frontend/announcements.html" },
-    { "src": "^/notifications$", "dest": "/frontend/notifications.html" },
-    { "src": "^/settings$", "dest": "/frontend/settings.html" },
-    { "src": "^/auth-callback$", "dest": "/frontend/auth-callback.html" },
-    { "src": "^/admin/?$", "dest": "/frontend/admin/index.html" },
-    { "src": "^/admin/members$", "dest": "/frontend/admin/members.html" },
-    { "src": "^/admin/moderation$", "dest": "/frontend/admin/moderation.html" },
-    { "src": "^/admin/jobs$", "dest": "/frontend/admin/jobs.html" },
-    { "src": "^/admin/events$", "dest": "/frontend/admin/events.html" },
-    { "src": "^/admin/announcements$", "dest": "/frontend/admin/announcements.html" },
-    { "src": "^/admin/categories$", "dest": "/frontend/admin/categories.html" },
-    { "src": "^/admin/settings$", "dest": "/frontend/admin/settings.html" },
-    { "src": "^/(.*)$", "dest": "/frontend/$1" }
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "node frontend/build-env.js",
+  "outputDirectory": "frontend",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "rewrites": [
+    { "source": "/admin", "destination": "/admin/index.html" },
+    { "source": "/admin/", "destination": "/admin/index.html" }
   ]
 }
