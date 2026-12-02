@@ -1009,6 +1009,21 @@ export const sqliteStore = {
     });
   },
 
+  async listEventRegistrations(eventId) {
+    const db = getSqliteDb();
+    const rows = db
+      .prepare('SELECT * FROM event_registrations WHERE event_id = ? ORDER BY registered_at DESC')
+      .all(eventId);
+    const registrations = rows.map((r) => ({
+      ...r,
+      user:
+        db
+          .prepare('SELECT id, full_name, email, phone_number, taluka, profile_type FROM profiles WHERE id = ?')
+          .get(r.user_id) || null
+    }));
+    return { count: registrations.length, registrations };
+  },
+
   async createEvent({ organizerId, eventData }) {
     const db = getSqliteDb();
     const id = uid();

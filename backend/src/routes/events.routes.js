@@ -62,6 +62,17 @@ router.post(
   })
 );
 
+// GET /api/v1/events/:id/registrations (admin only)
+router.get(
+  '/:id/registrations',
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    const result = await store.listEventRegistrations(req.params.id);
+    res.json(result);
+  })
+);
+
 // DELETE /api/v1/events/:id
 router.delete(
   '/:id',

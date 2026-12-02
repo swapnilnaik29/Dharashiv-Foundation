@@ -18,6 +18,8 @@ export default function AdminPage({ section = 'overview' }) {
   const [moderationPosts, setModerationPosts] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [events, setEvents] = useState([]);
+  const [eventRegs, setEventRegs] = useState({});
+  const [openEventId, setOpenEventId] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
   const [categories, setCategories] = useState([]);
   const [settings, setSettings] = useState([]);
@@ -457,29 +459,101 @@ export default function AdminPage({ section = 'overview' }) {
               </form>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {events.map((ev) => (
-                  <div key={ev.id} className="card">
-                    <div className="card-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                      <div>
-                        <div style={{ fontWeight: 700 }}>{ev.title}</div>
-                        <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
-                          {formatDateTime(ev.event_date)} • {ev.venue}
+                {events.map((ev) => {
+                  const isOpen = openEventId === ev.id;
+                  const regs = eventRegs[ev.id] || [];
+                  return (
+                    <div key={ev.id} className="card">
+                      <div className="card-body">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 700 }}>{ev.title}</span>
+                              <span className="badge badge-orange">
+                                {ev.attendees_count ?? 0} / {ev.capacity || 100} registered
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                              {formatDateTime(ev.event_date)} • {ev.venue}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={async () => {
+                                if (isOpen) {
+                                  setOpenEventId(null);
+                                  return;
+                                }
+                                setOpenEventId(ev.id);
+                                try {
+                                  const res = await api.get(`/events/${ev.id}/registrations`);
+                                  setEventRegs((prev) => ({ ...prev, [ev.id]: res.registrations || [] }));
+                                } catch (err) {
+                                  showToast(err.message || 'Unable to load registrations.', 'error');
+                                }
+                              }}
+                            >
+                              {isOpen ? 'Hide Registrations' : `Registrations (${ev.attendees_count ?? 0})`}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={async () => {
+                                await api.delete(`/events/${ev.id}`);
+                                showToast('Event deleted.', 'info');
+                                loadSection();
+                              }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </div>
+
+                        {isOpen && (
+                          <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--color-border-light)' }}>
+                            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+                              Registered Members ({regs.length})
+                            </div>
+                            {regs.length === 0 ? (
+                              <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>No registrations yet.</div>
+                            ) : (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                {regs.map((r) => (
+                                  <div
+                                    key={r.id}
+                                    style={{
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      flexWrap: 'wrap',
+                                      gap: 8,
+                                      padding: '7px 10px',
+                                      borderRadius: 8,
+                                      background: 'var(--color-surface-hover)',
+                                      fontSize: 13
+                                    }}
+                                  >
+                                    <div>
+                                      <strong>{r.user?.full_name || 'Member'}</strong>
+                                      {r.user?.taluka ? ` • ${r.user.taluka}` : ''}
+                                      {r.user?.phone_number ? ` • ${r.user.phone_number}` : ''}
+                                      {r.user?.email ? ` (${r.user.email})` : ''}
+                                    </div>
+                                    <span style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>
+                                      {formatDateTime(r.registered_at)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={async () => {
-                          await api.delete(`/events/${ev.id}`);
-                          showToast('Event deleted.', 'info');
-                          loadSection();
-                        }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

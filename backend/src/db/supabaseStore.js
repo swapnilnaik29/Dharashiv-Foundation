@@ -910,6 +910,16 @@ export function createSupabaseStore(req) {
       return list.map((e) => ({ ...e, is_registered: regSet.has(e.id) }));
     },
 
+    async listEventRegistrations(eventId) {
+      const { data, error } = await db
+        .from('event_registrations')
+        .select('*, user:profiles(id, full_name, email, phone_number, taluka, profile_type)')
+        .eq('event_id', eventId)
+        .order('registered_at', { ascending: false });
+      const registrations = unwrap(data, error) || [];
+      return { count: registrations.length, registrations };
+    },
+
     async createEvent({ organizerId, eventData }) {
       const { data, error } = await db
         .from('events')
