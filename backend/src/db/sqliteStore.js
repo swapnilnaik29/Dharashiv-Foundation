@@ -431,7 +431,7 @@ export const sqliteStore = {
     const db = getSqliteDb();
     const rows = db.prepare('SELECT * FROM comments WHERE post_id = ? ORDER BY created_at ASC').all(postId);
     return rows.map((c) => {
-      const author = db.prepare('SELECT id, full_name, avatar_url FROM profiles WHERE id = ?').get(c.author_id);
+      const author = db.prepare('SELECT id, full_name, username, avatar_url FROM profiles WHERE id = ?').get(c.author_id);
       return { ...c, author: author || null };
     });
   },
@@ -448,8 +448,32 @@ export const sqliteStore = {
     db.prepare('UPDATE posts SET comments_count = ? WHERE id = ?').run(cnt, postId);
 
     const row = db.prepare('SELECT * FROM comments WHERE id = ?').get(id);
-    const author = db.prepare('SELECT id, full_name, avatar_url FROM profiles WHERE id = ?').get(authorId);
+    const author = db.prepare('SELECT id, full_name, username, avatar_url FROM profiles WHERE id = ?').get(authorId);
     return { comment: { ...row, author: author || null }, comments_count: cnt };
+  },
+
+  async notifyMentionedUsers({ actorId, actorName, content, contextLabel = 'post' }) {
+    const matches = [...new Set([...String(content || '').matchAll(/@([a-zA-Z0-9_]+)/g)].map((m) => m[1].toLowerCase()))];
+    if (matches.length === 0) return;
+
+    const db = getSqliteDb();
+    const now = nowIso();
+    for (const handle of matches) {
+      const target = db.prepare('SELECT id FROM profiles WHERE lower(username) = ? AND id != ?').get(handle, actorId);
+      if (!target) continue;
+      db.prepare(
+        'INSERT INTO notifications (id, recipient_id, actor_id, type, title, message, link_url, is_read, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)'
+      ).run(
+        uid(),
+        target.id,
+        actorId,
+        'post_comment',
+        `${actorName || 'A member'} tagged you in a ${contextLabel}`,
+        String(content).slice(0, 80),
+        '/feed',
+        now
+      );
+    }
   },
 
   // ---------------- Connections ----------------

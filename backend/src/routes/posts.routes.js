@@ -43,6 +43,17 @@ router.post(
       storagePath
     });
 
+    if (post && content) {
+      await store
+        .notifyMentionedUsers?.({
+          actorId: req.user.id,
+          actorName: req.profile?.full_name,
+          content: content.trim(),
+          contextLabel: 'post'
+        })
+        .catch(() => {});
+    }
+
     res.status(201).json({ post });
   })
 );
@@ -98,6 +109,16 @@ router.post(
       authorId: req.user.id,
       content: content.trim()
     });
+
+    await store
+      .notifyMentionedUsers?.({
+        actorId: req.user.id,
+        actorName: req.profile?.full_name,
+        content: content.trim(),
+        contextLabel: 'comment'
+      })
+      .catch(() => {});
+
     res.status(201).json(result);
   })
 );

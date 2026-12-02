@@ -331,7 +331,7 @@ export function createSupabaseStore(req) {
       const { data: comment, error } = await db
         .from('comments')
         .insert({ post_id: postId, author_id: authorId, content })
-        .select('*, author:profiles(id, full_name, avatar_url)')
+        .select('*, author:profiles(id, full_name, username, avatar_url)')
         .single();
       unwrap(comment, error);
 
@@ -339,6 +339,28 @@ export function createSupabaseStore(req) {
       const commentsCount = count || 0;
       await db.from('posts').update({ comments_count: commentsCount }).eq('id', postId);
       return { comment, comments_count: commentsCount };
+    },
+
+    async notifyMentionedUsers({ actorId, actorName, content, contextLabel = 'post' }) {
+      const matches = [...new Set([...String(content || '').matchAll(/@([a-zA-Z0-9_]+)/g)].map((m) => m[1].toLowerCase()))];
+      if (matches.length === 0) return;
+
+      const { data: targets } = await db
+        .from('profiles')
+        .select('id, username')
+        .in('username', matches)
+        .neq('id', actorId);
+
+      for (const t of targets || []) {
+        await db.from('notifications').insert({
+          recipient_id: t.id,
+          actor_id: actorId,
+          type: 'post_comment',
+          title: `${actorName || 'A member'} tagged you in a ${contextLabel}`,
+          message: String(content).slice(0, 80),
+          link_url: '/feed'
+        });
+      }
     },
 
     // ---------------- Connections ----------------
