@@ -243,27 +243,34 @@ export default function ProfilePage() {
                 borderRadius: '14px 14px 0 0'
               }}
             />
-            <div className="card-body" style={{ paddingTop: 0 }}>
+            <div className="card-body" style={{ paddingTop: 14 }}>
               <div
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
-                  alignItems: 'flex-end',
+                  alignItems: 'flex-start',
                   flexWrap: 'wrap',
-                  gap: 16,
-                  marginTop: -42
+                  gap: 16
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 18, flexWrap: 'wrap' }}>
                   <img
                     src={getAvatarSrc(targetProfile.avatar_url)}
                     alt={targetProfile.full_name}
                     className="avatar"
-                    style={{ width: 92, height: 92, border: '4px solid var(--color-surface)' }}
+                    style={{
+                      width: 96,
+                      height: 96,
+                      marginTop: -54,
+                      border: '4px solid var(--color-surface)',
+                      background: 'var(--color-surface)'
+                    }}
                   />
-                  <div style={{ paddingBottom: 4 }}>
+                  <div style={{ paddingTop: 2 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <h2 style={{ margin: 0, fontSize: 23, fontWeight: 800 }}>{targetProfile.full_name}</h2>
+                      <h2 style={{ margin: 0, fontSize: 23, fontWeight: 800, color: 'var(--color-text-primary)' }}>
+                        {targetProfile.full_name}
+                      </h2>
                       <ProfileTypeBadge profileType={targetProfile.profile_type} size="md" />
                     </div>
                     {targetProfile.profession && (
@@ -361,7 +368,7 @@ export default function ProfilePage() {
             <div className="card">
               <div className="card-body">
                 <h3 style={{ margin: '0 0 14px', fontSize: 16.5, fontWeight: 700 }}>Contact Details</h3>
-                {targetProfile.is_contact_visible ? (
+                {(isOwnProfile || targetProfile.is_contact_visible) ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
                       <Phone size={16} color="#A83208" />

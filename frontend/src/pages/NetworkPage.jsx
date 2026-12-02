@@ -65,7 +65,7 @@ export default function NetworkPage() {
       const [profRes, connRes, blockRes] = await Promise.all([
         api.get(`/profiles?${params.toString()}`),
         api.get('/connections'),
-        api.get('/connections/blocked')
+        api.get('/connections/blocked').catch(() => ({ blocked: [] }))
       ]);
 
       setProfiles(profRes.profiles || []);

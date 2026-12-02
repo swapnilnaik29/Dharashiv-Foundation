@@ -46,9 +46,14 @@ Before deploying to the cloud, you can verify everything locally with zero cloud
    - **`anon` public key** (`SUPABASE_ANON_KEY`)
    - **`service_role` secret key** (`SUPABASE_SERVICE_ROLE_KEY`) — *keep this secret on your backend only!*
 
-### 2.2 Run Unified Reset & Rebuild SQL Script
+### 2.2 Run SQL Migrations (Clean Start)
 1. In Supabase Dashboard, open **SQL Editor -> New query**.
-2. Paste and run **`supabase/migrations/RESET_AND_REBUILD.sql`** (drops any legacy `public` tables/functions/triggers and recreates all 19 tables, privacy/profile-type columns, RLS policies, triggers, seed categories, and all 4 Supabase Storage buckets).
+2. To wipe an existing database completely, run **`supabase/migrations/00_drop_database.sql`** first.
+3. Then run the 4 setup files in order:
+   1. `supabase/migrations/01_schema.sql`
+   2. `supabase/migrations/02_functions_triggers.sql`
+   3. `supabase/migrations/03_rls_policies.sql`
+   4. `supabase/migrations/04_seed_and_storage.sql`
 
 3. Verify the buckets:
    - Go to **Storage -> Buckets** in Supabase.
