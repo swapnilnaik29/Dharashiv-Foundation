@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
 import { env } from '../config/env.js';
-import { getDbClient } from '../config/supabase.js';
+import { getDbClient, supabaseAdmin } from '../config/supabase.js';
 import { getStore } from '../db/index.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
@@ -41,8 +41,30 @@ const ALLOWED_UPLOADS = {
     bucket: env.storageBuckets.ATTACHMENTS,
     mimes: ['application/pdf', 'image/jpeg', 'image/png'],
     maxSize: 15 * 1024 * 1024
+  },
+  chat_attachment: {
+    bucket: env.storageBuckets.ATTACHMENTS,
+    mimes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
+    maxSize: 15 * 1024 * 1024
   }
 };
+
+function resolveEffectiveMime(file, uploadType) {
+  const mime = (file.mimetype || '').toLowerCase();
+  if (mime && mime !== 'application/octet-stream') return mime;
+  const ext = (file.originalname || '').split('.').pop()?.toLowerCase();
+  const extMap = {
+    pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    gif: 'image/gif'
+  };
+  return extMap[ext] || mime || (uploadType === 'resume' ? 'application/pdf' : '');
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -105,9 +127,10 @@ router.post(
     if (!file) {
       return res.status(400).json({ error: 'No file provided.' });
     }
-    if (!config.mimes.includes(file.mimetype)) {
+    const effectiveMime = resolveEffectiveMime(file, uploadType);
+    if (!config.mimes.includes(effectiveMime)) {
       return res.status(400).json({
-        error: `Content-Type '${file.mimetype}' is not permitted for ${uploadType}.`
+        error: `Content-Type '${effectiveMime || file.mimetype}' is not permitted for ${uploadType}.`
       });
     }
     if (file.size > config.maxSize) {
@@ -123,7 +146,7 @@ router.post(
       bucket: config.bucket,
       storagePath,
       buffer: file.buffer,
-      contentType: file.mimetype,
+      contentType: effectiveMime,
       baseUrl: getBaseUrl(req),
       dbClient: env.storageMode === 'supabase' ? getDbClient(req) : null
     });
@@ -164,7 +187,7 @@ router.post(
       storagePath,
       filename,
       baseUrl: getBaseUrl(req),
-      dbClient: env.storageMode === 'supabase' ? getDbClient(req) : null
+      dbClient: env.storageMode === 'supabase' ? (supabaseAdmin || getDbClient(req)) : null
     });
 
     res.json({

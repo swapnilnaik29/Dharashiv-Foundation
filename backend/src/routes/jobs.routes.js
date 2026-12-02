@@ -13,11 +13,11 @@ router.get(
   '/',
   asyncHandler(async (req, res) => {
     const store = getStore(req);
-    const { q, taluka, job_type, category, limit = '50' } = req.query;
+    const { q, taluka, location, jobType, job_type, category, limit = '50' } = req.query;
     const jobs = await store.listJobs({
       q: typeof q === 'string' ? q : '',
-      taluka,
-      jobType: job_type,
+      taluka: location || taluka,
+      jobType: jobType || job_type,
       category,
       limit: Math.min(parseInt(limit, 10) || 50, 100),
       currentUserId: req.user.id
@@ -55,8 +55,8 @@ router.post(
       requirements
     } = req.body;
 
-    if (!title || !company_name || !taluka || !location || !job_type || !category || !description || !requirements) {
-      return res.status(400).json({ error: 'All required job fields must be provided.' });
+    if (!title || !company_name || !location || !job_type || !description) {
+      return res.status(400).json({ error: 'Title, company name, location, job type, and description are required.' });
     }
 
     const job = await store.createJob({
@@ -64,13 +64,13 @@ router.post(
       jobData: {
         title: title.trim(),
         company_name: company_name.trim(),
-        taluka,
+        taluka: taluka ? String(taluka).trim() : null,
         location: location.trim(),
         job_type,
-        category,
+        category: category || 'General',
         salary_range: salary_range?.trim() || null,
         description: description.trim(),
-        requirements: requirements.trim()
+        requirements: requirements ? requirements.trim() : ''
       }
     });
     res.status(201).json({ job });

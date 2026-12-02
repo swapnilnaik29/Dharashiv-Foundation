@@ -57,18 +57,53 @@ router.post(
   writeRateLimiter,
   asyncHandler(async (req, res) => {
     const store = getStore(req);
-    const { content } = req.body;
-    if (!content || !content.trim()) {
-      return res.status(400).json({ error: 'Message content cannot be empty.' });
+    const { content = '', attachmentUrl = null, attachmentType = null, attachmentName = null } = req.body;
+    const trimmed = String(content || '').trim();
+    if (!trimmed && !attachmentUrl) {
+      return res.status(400).json({ error: 'Message content or attachment is required.' });
+    }
+    if (attachmentType && !['image', 'pdf'].includes(attachmentType)) {
+      return res.status(400).json({ error: 'Invalid attachment type.' });
     }
 
     const message = await store.sendMessage({
       conversationId: req.params.id,
       senderId: req.user.id,
       senderName: req.profile?.full_name,
-      content: content.trim()
+      content: trimmed,
+      attachmentUrl,
+      attachmentType,
+      attachmentName
     });
     res.status(201).json({ message });
+  })
+);
+
+// DELETE /api/v1/messages/conversations/:id
+router.delete(
+  '/conversations/:id',
+  writeRateLimiter,
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    await store.deleteConversation({
+      conversationId: req.params.id,
+      userId: req.user.id
+    });
+    res.json({ success: true });
+  })
+);
+
+// DELETE /api/v1/messages/:messageId
+router.delete(
+  '/:messageId',
+  writeRateLimiter,
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    await store.deleteMessage({
+      messageId: req.params.messageId,
+      userId: req.user.id
+    });
+    res.json({ success: true });
   })
 );
 

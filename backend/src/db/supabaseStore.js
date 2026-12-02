@@ -140,7 +140,7 @@ export function createSupabaseStore(req) {
         .limit(limit);
 
       if (excludeUserId) query = query.neq('id', excludeUserId);
-      if (taluka) query = query.eq('taluka', taluka);
+      if (taluka) query = query.or(`location.ilike.%${taluka}%,taluka.ilike.%${taluka}%`);
       if (category) query = query.eq('business_category', category);
       if (profession) query = query.eq('profession', profession);
       if (profileType) query = query.eq('profile_type', profileType);
@@ -593,7 +593,7 @@ export function createSupabaseStore(req) {
       return { messages: messages || [], otherUser: otherPart?.user || null };
     },
 
-    async sendMessage({ conversationId, senderId, senderName, content }) {
+    async sendMessage({ conversationId, senderId, senderName, content = '', attachmentUrl = null, attachmentType = null, attachmentName = null }) {
       const { data: isPart } = await db
         .from('conversation_participants')
         .select('conversation_id')
@@ -616,12 +616,25 @@ export function createSupabaseStore(req) {
 
       const { data: msg, error } = await db
         .from('messages')
-        .insert({ conversation_id: conversationId, sender_id: senderId, content })
+        .insert({
+          conversation_id: conversationId,
+          sender_id: senderId,
+          content,
+          attachment_url: attachmentUrl,
+          attachment_type: attachmentType,
+          attachment_name: attachmentName
+        })
         .select()
         .single();
       unwrap(msg, error);
 
       await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversationId);
+
+      const notifPreview = content
+        ? content.slice(0, 80)
+        : attachmentType === 'pdf'
+          ? `Sent a PDF: ${attachmentName || 'document.pdf'}`
+          : 'Sent a photo';
 
       for (const other of others || []) {
         await db.from('notifications').insert({
@@ -629,12 +642,34 @@ export function createSupabaseStore(req) {
           actor_id: senderId,
           type: 'message_received',
           title: `New message from ${senderName || 'Member'}`,
-          message: content.slice(0, 80),
+          message: notifPreview,
           link_url: `/messages?with=${senderId}`
         });
       }
 
       return msg;
+    },
+
+    async deleteMessage({ messageId, userId }) {
+      const { data: msg } = await db.from('messages').select('id, sender_id').eq('id', messageId).maybeSingle();
+      if (!msg) throw Object.assign(new Error('Message not found.'), { status: 404 });
+      if (msg.sender_id !== userId) {
+        throw Object.assign(new Error('You can only delete your own messages.'), { status: 403 });
+      }
+      const { error } = await db.from('messages').delete().eq('id', messageId);
+      unwrap(true, error);
+    },
+
+    async deleteConversation({ conversationId, userId }) {
+      const { data: isPart } = await db
+        .from('conversation_participants')
+        .select('conversation_id')
+        .eq('conversation_id', conversationId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (!isPart) throw Object.assign(new Error('You do not have access to this conversation.'), { status: 403 });
+      const { error } = await db.from('conversations').delete().eq('id', conversationId);
+      unwrap(true, error);
     },
 
     // ---------------- Jobs & Applications ----------------
@@ -646,7 +681,7 @@ export function createSupabaseStore(req) {
         .order('created_at', { ascending: false })
         .limit(limit);
 
-      if (taluka) query = query.eq('taluka', taluka);
+      if (taluka) query = query.or(`location.ilike.%${taluka}%,taluka.ilike.%${taluka}%`);
       if (jobType) query = query.eq('job_type', jobType);
       if (category) query = query.eq('category', category);
 

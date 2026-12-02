@@ -21,7 +21,7 @@ export default function ApplicationsPage() {
     setLoading(true);
     try {
       const [mRes, rRes] = await Promise.all([
-        api.get('/applications/my'),
+        api.get('/applications/mine'),
         api.get('/applications/received')
       ]);
       setMyApps(mRes.applications || []);

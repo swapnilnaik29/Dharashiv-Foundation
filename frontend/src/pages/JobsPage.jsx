@@ -16,7 +16,7 @@ export default function JobsPage() {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
-  const [taluka, setTaluka] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
   const [jobType, setJobType] = useState('');
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
 
@@ -26,7 +26,6 @@ export default function JobsPage() {
     title: '',
     company_name: '',
     location: '',
-    taluka: '',
     job_type: 'Full-time',
     category: '',
     salary_range: '',
@@ -48,7 +47,7 @@ export default function JobsPage() {
     try {
       const params = new URLSearchParams();
       if (q.trim()) params.set('q', q.trim());
-      if (taluka) params.set('taluka', taluka);
+      if (locationFilter.trim()) params.set('location', locationFilter.trim());
       if (jobType) params.set('jobType', jobType);
       const res = await api.get(`/jobs?${params.toString()}`);
       setJobs(res.jobs || []);
@@ -57,7 +56,7 @@ export default function JobsPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, taluka, jobType, showToast]);
+  }, [q, locationFilter, jobType, showToast]);
 
   useEffect(() => {
     loadJobs();
@@ -67,7 +66,7 @@ export default function JobsPage() {
     setForm((prev) => ({
       ...prev,
       company_name: profile?.company_name || '',
-      taluka: profile?.taluka || ''
+      location: profile?.current_city || ''
     }));
     setPostOpen(true);
   };
@@ -76,13 +75,15 @@ export default function JobsPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await api.post('/jobs', form);
+      await api.post('/jobs', {
+        ...form,
+        category: form.category || 'General'
+      });
       setPostOpen(false);
       setForm({
         title: '',
         company_name: '',
         location: '',
-        taluka: '',
         job_type: 'Full-time',
         category: '',
         salary_range: '',
@@ -132,14 +133,13 @@ export default function JobsPage() {
                 />
               </div>
 
-              <select className="form-control" value={taluka} onChange={(e) => setTaluka(e.target.value)}>
-                <option value="">All Talukas</option>
-                {TALUKAS.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+              <input
+                type="text"
+                className="form-control"
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value)}
+                placeholder="Filter by any city or place..."
+              />
 
               <select className="form-control" value={jobType} onChange={(e) => setJobType(e.target.value)}>
                 <option value="">All Job Types</option>
@@ -250,26 +250,15 @@ export default function JobsPage() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Location *</label>
+              <label className="form-label">Place / City / Location *</label>
               <input
                 type="text"
                 className="form-control"
                 required
                 value={form.location}
                 onChange={(e) => setForm({ ...form, location: e.target.value })}
-                placeholder="e.g., MIDC Dharashiv"
+                placeholder="e.g., Pune, Mumbai, Dharashiv, Remote"
               />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Taluka</label>
-              <select className="form-control" value={form.taluka} onChange={(e) => setForm({ ...form, taluka: e.target.value })}>
-                <option value="">Any / Regional</option>
-                {TALUKAS.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
             </div>
             <div className="form-group">
               <label className="form-label">Job Type</label>

@@ -8,9 +8,9 @@ const router = Router();
 
 router.use(requireAuth);
 
-// GET /api/v1/applications/mine
+// GET /api/v1/applications/mine (and /my alias)
 router.get(
-  '/mine',
+  ['/mine', '/my'],
   asyncHandler(async (req, res) => {
     const store = getStore(req);
     const applications = await store.listMyApplications(req.user.id);
@@ -38,7 +38,7 @@ router.patch(
   asyncHandler(async (req, res) => {
     const store = getStore(req);
     const { status } = req.body;
-    const validStatuses = ['submitted', 'under_review', 'shortlisted', 'rejected', 'accepted'];
+    const validStatuses = ['submitted', 'reviewed', 'shortlisted', 'interviewing', 'hired', 'rejected'];
 
     if (!validStatuses.includes(status)) {
       return res.status(400).json({ error: 'Invalid application status.' });

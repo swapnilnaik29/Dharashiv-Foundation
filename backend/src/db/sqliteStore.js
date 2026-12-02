@@ -251,8 +251,8 @@ export const sqliteStore = {
       params.push(excludeUserId);
     }
     if (taluka) {
-      sql += ' AND taluka = ?';
-      params.push(taluka);
+      sql += ' AND (lower(location) LIKE lower(?) OR lower(taluka) LIKE lower(?))';
+      params.push(`%${taluka}%`, `%${taluka}%`);
     }
     if (category) {
       sql += ' AND business_category = ?';
@@ -703,7 +703,7 @@ export const sqliteStore = {
     return { messages, otherUser: otherUser || null };
   },
 
-  async sendMessage({ conversationId, senderId, senderName, content }) {
+  async sendMessage({ conversationId, senderId, senderName, content = '', attachmentUrl = null, attachmentType = null, attachmentName = null }) {
     const db = getSqliteDb();
     const isPart = db
       .prepare('SELECT 1 FROM conversation_participants WHERE conversation_id = ? AND user_id = ?')
@@ -723,9 +723,15 @@ export const sqliteStore = {
     const id = uid();
     const now = nowIso();
     db.prepare(
-      'INSERT INTO messages (id, conversation_id, sender_id, content, is_read, created_at) VALUES (?, ?, ?, ?, 0, ?)'
-    ).run(id, conversationId, senderId, content, now);
+      'INSERT INTO messages (id, conversation_id, sender_id, content, attachment_url, attachment_type, attachment_name, is_read, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)'
+    ).run(id, conversationId, senderId, content, attachmentUrl, attachmentType, attachmentName, now);
     db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(now, conversationId);
+
+    const notifPreview = content
+      ? content.slice(0, 80)
+      : attachmentType === 'pdf'
+        ? `Sent a PDF: ${attachmentName || 'document.pdf'}`
+        : 'Sent a photo';
 
     for (const o of others) {
       db.prepare(
@@ -736,7 +742,7 @@ export const sqliteStore = {
         senderId,
         'message_received',
         `New message from ${senderName || 'Member'}`,
-        content.slice(0, 80),
+        notifPreview,
         `/messages?with=${senderId}`,
         now
       );
@@ -745,14 +751,33 @@ export const sqliteStore = {
     return normalizeMsg(db.prepare('SELECT * FROM messages WHERE id = ?').get(id));
   },
 
+  async deleteMessage({ messageId, userId }) {
+    const db = getSqliteDb();
+    const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId);
+    if (!msg) throw Object.assign(new Error('Message not found.'), { status: 404 });
+    if (msg.sender_id !== userId) {
+      throw Object.assign(new Error('You can only delete your own messages.'), { status: 403 });
+    }
+    db.prepare('DELETE FROM messages WHERE id = ?').run(messageId);
+  },
+
+  async deleteConversation({ conversationId, userId }) {
+    const db = getSqliteDb();
+    const isPart = db
+      .prepare('SELECT 1 FROM conversation_participants WHERE conversation_id = ? AND user_id = ?')
+      .get(conversationId, userId);
+    if (!isPart) throw Object.assign(new Error('You do not have access to this conversation.'), { status: 403 });
+    db.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId);
+  },
+
   // ---------------- Jobs & Applications ----------------
   async listJobs({ q, taluka, jobType, category, limit = 50, currentUserId }) {
     const db = getSqliteDb();
     let sql = "SELECT * FROM jobs WHERE status = 'active'";
     const params = [];
     if (taluka) {
-      sql += ' AND taluka = ?';
-      params.push(taluka);
+      sql += ' AND (lower(location) LIKE lower(?) OR lower(taluka) LIKE lower(?))';
+      params.push(`%${taluka}%`, `%${taluka}%`);
     }
     if (jobType) {
       sql += ' AND job_type = ?';

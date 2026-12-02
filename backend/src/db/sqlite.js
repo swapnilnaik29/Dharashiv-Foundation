@@ -130,7 +130,10 @@ export function getSqliteDb() {
       id TEXT PRIMARY KEY,
       conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
       sender_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-      content TEXT NOT NULL,
+      content TEXT NOT NULL DEFAULT '',
+      attachment_url TEXT,
+      attachment_type TEXT,
+      attachment_name TEXT,
       is_read INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
@@ -140,12 +143,12 @@ export function getSqliteDb() {
       poster_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
       company_name TEXT NOT NULL,
-      taluka TEXT NOT NULL,
+      taluka TEXT,
       location TEXT NOT NULL,
       job_type TEXT NOT NULL,
-      category TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'General',
       description TEXT NOT NULL,
-      requirements TEXT NOT NULL,
+      requirements TEXT NOT NULL DEFAULT '',
       salary_range TEXT,
       status TEXT NOT NULL DEFAULT 'active',
       applications_count INTEGER NOT NULL DEFAULT 0,
@@ -271,6 +274,17 @@ export function getSqliteDb() {
   }
   if (!profileCols.includes('profile_details')) {
     db.exec("ALTER TABLE profiles ADD COLUMN profile_details TEXT DEFAULT '{}';");
+  }
+
+  const msgCols = db.prepare('PRAGMA table_info(messages)').all().map((c) => c.name);
+  if (!msgCols.includes('attachment_url')) {
+    db.exec('ALTER TABLE messages ADD COLUMN attachment_url TEXT;');
+  }
+  if (!msgCols.includes('attachment_type')) {
+    db.exec('ALTER TABLE messages ADD COLUMN attachment_type TEXT;');
+  }
+  if (!msgCols.includes('attachment_name')) {
+    db.exec('ALTER TABLE messages ADD COLUMN attachment_name TEXT;');
   }
 
   dbInstance = db;
