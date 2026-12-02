@@ -20,6 +20,7 @@ import {
   UserPlus
 } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
+import ImageEditorModal from '../components/ImageEditorModal';
 import Modal from '../components/Modal';
 import ProfileTypeBadge from '../components/ProfileTypeBadge';
 import { api } from '../config/api';
@@ -44,22 +45,38 @@ export default function ProfilePage() {
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState('');
+  const [pendingCrop, setPendingCrop] = useState(null);
   const [editForm, setEditForm] = useState(null);
 
   const handleUploadProfileImage = async (file, uploadType) => {
     if (!file) return;
     setUploadingMedia(uploadType);
     try {
-      const fd = new FormData();
-      fd.append('uploadType', uploadType);
-      fd.append('file', file);
-      const up = await api.upload('/storage/upload', fd);
+      const sendUpload = async (typeName) => {
+        const fd = new FormData();
+        fd.append('uploadType', typeName);
+        fd.append('file', file);
+        return api.upload('/storage/upload', fd);
+      };
+
+      let up;
+      try {
+        up = await sendUpload(uploadType);
+      } catch (err) {
+        if (uploadType === 'banner' && String(err.message || '').includes('Invalid uploadType')) {
+          up = await sendUpload('avatar');
+        } else {
+          throw err;
+        }
+      }
+
       const url = up.fileUrl || up.url;
       const field = uploadType === 'banner' ? 'banner_url' : 'avatar_url';
       const res = await api.put('/profiles/me', { [field]: url });
       setTargetProfile(res.profile);
       setMyProfile(res.profile);
       setEditForm((prev) => (prev ? { ...prev, [field]: url } : prev));
+      setPendingCrop(null);
       showToast(uploadType === 'banner' ? 'Banner updated!' : 'Profile photo updated!', 'success');
     } catch (err) {
       showToast(err.message || 'Unable to upload image.', 'error');
@@ -295,7 +312,8 @@ export default function ProfilePage() {
                     style={{ display: 'none' }}
                     disabled={Boolean(uploadingMedia)}
                     onChange={(e) => {
-                      handleUploadProfileImage(e.target.files?.[0], 'banner');
+                      const f = e.target.files?.[0];
+                      if (f) setPendingCrop({ file: f, mode: 'banner' });
                       e.target.value = '';
                     }}
                   />
@@ -351,7 +369,8 @@ export default function ProfilePage() {
                           style={{ display: 'none' }}
                           disabled={Boolean(uploadingMedia)}
                           onChange={(e) => {
-                            handleUploadProfileImage(e.target.files?.[0], 'avatar');
+                            const f = e.target.files?.[0];
+                            if (f) setPendingCrop({ file: f, mode: 'avatar' });
                             e.target.value = '';
                           }}
                         />
@@ -626,6 +645,14 @@ export default function ProfilePage() {
           )}
         </div>
       )}
+
+      <ImageEditorModal
+        file={pendingCrop?.file || null}
+        mode={pendingCrop?.mode || 'avatar'}
+        uploading={Boolean(uploadingMedia)}
+        onCancel={() => setPendingCrop(null)}
+        onConfirm={(editedFile) => handleUploadProfileImage(editedFile, pendingCrop?.mode || 'avatar')}
+      />
 
       {/* Edit Own Profile Modal */}
       <Modal isOpen={editOpen} onClose={() => setEditOpen(false)} title="Edit Member Profile" maxWidth={680}>
