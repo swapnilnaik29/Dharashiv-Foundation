@@ -440,9 +440,10 @@ export default function FeedPage() {
                         alt="Post attachment"
                         style={{
                           borderRadius: 12,
-                          maxHeight: 420,
+                          maxHeight: 540,
                           width: '100%',
-                          objectFit: 'cover',
+                          objectFit: 'contain',
+                          background: 'var(--color-surface-hover)',
                           marginBottom: 14
                         }}
                       />

@@ -2,6 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RotateCw, ZoomIn } from 'lucide-react';
 import Modal from './Modal';
 
+const SIZE_OPTIONS = [
+  { key: 'original', label: 'Original (Full)' },
+  { key: 'square', label: 'Square (1:1)' },
+  { key: 'landscape', label: 'Landscape (16:9)' },
+  { key: 'portrait', label: 'Portrait (4:5)' }
+];
+
 export default function ImageEditorModal({
   file,
   mode = 'avatar',
@@ -9,66 +16,104 @@ export default function ImageEditorModal({
   onConfirm,
   uploading = false
 }) {
-  const [imageSrc, setImageSrc] = useState('');
+  const [imageEl, setImageEl] = useState(null);
+  const [sizePreset, setSizePreset] = useState(mode === 'post' ? 'original' : mode === 'banner' ? 'banner' : 'square');
   const [zoom, setZoom] = useState(1);
   const [offsetX, setOffsetX] = useState(0);
   const [offsetY, setOffsetY] = useState(0);
   const [rotation, setRotation] = useState(0);
-  const imgRef = useRef(null);
 
-  const isBanner = mode === 'banner';
-  const isPost = mode === 'post';
-  const outWidth = isBanner ? 1200 : isPost ? 1200 : 512;
-  const outHeight = isBanner ? 360 : isPost ? 900 : 512;
+  const canvasRef = useRef(null);
 
   useEffect(() => {
     if (!file) {
-      setImageSrc('');
+      setImageEl(null);
       return;
     }
-    const url = URL.createObjectURL(file);
-    setImageSrc(url);
+    const defaultPreset = mode === 'post' ? 'original' : mode === 'banner' ? 'banner' : 'square';
+    setSizePreset(defaultPreset);
     setZoom(1);
     setOffsetX(0);
     setOffsetY(0);
     setRotation(0);
+
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => setImageEl(img);
+    img.src = url;
     return () => URL.revokeObjectURL(url);
-  }, [file]);
+  }, [file, mode]);
 
-  const handleApply = async () => {
-    const img = imgRef.current;
-    if (!img) return;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = outWidth;
-    canvas.height = outHeight;
-    const ctx = canvas.getContext('2d');
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, outWidth, outHeight);
-
-    const rad = (rotation * Math.PI) / 180;
-    const swapped = rotation % 180 !== 0;
+  const getOutputDimensions = (img, preset, rot) => {
+    if (!img) return { width: 800, height: 600 };
+    const swapped = rot % 180 !== 0;
     const natW = swapped ? img.naturalHeight : img.naturalWidth;
     const natH = swapped ? img.naturalWidth : img.naturalHeight;
 
-    const baseScale = Math.max(outWidth / natW, outHeight / natH);
-    const scale = baseScale * zoom;
+    if (preset === 'original') {
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(natW, natH));
+      return { width: Math.round(natW * scale), height: Math.round(natH * scale) };
+    }
+    if (preset === 'banner') return { width: 1200, height: 360 };
+    if (preset === 'square') return { width: mode === 'avatar' ? 512 : 1080, height: mode === 'avatar' ? 512 : 1080 };
+    if (preset === 'landscape') return { width: 1280, height: 720 };
+    if (preset === 'portrait') return { width: 1080, height: 1350 };
+    return { width: 1200, height: 900 };
+  };
+
+  const drawToCanvas = (canvas, img, preset, z, ox, oy, rot) => {
+    if (!canvas || !img) return;
+    const { width, height } = getOutputDimensions(img, preset, rot);
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#140804';
+    ctx.fillRect(0, 0, width, height);
+
+    const rad = (rot * Math.PI) / 180;
+    const swapped = rot % 180 !== 0;
+    const natW = swapped ? img.naturalHeight : img.naturalWidth;
+    const natH = swapped ? img.naturalWidth : img.naturalHeight;
+
+    const baseScale =
+      preset === 'original'
+        ? Math.min(width / natW, height / natH)
+        : Math.max(width / natW, height / natH);
+    const scale = baseScale * z;
 
     ctx.save();
-    ctx.translate(outWidth / 2 + (offsetX / 100) * (outWidth * 0.45), outHeight / 2 + (offsetY / 100) * (outHeight * 0.45));
+    ctx.translate(
+      width / 2 + (ox / 100) * (width * 0.45),
+      height / 2 + (oy / 100) * (height * 0.45)
+    );
     ctx.rotate(rad);
     ctx.scale(scale, scale);
     ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
     ctx.restore();
+  };
 
-    canvas.toBlob(
+  useEffect(() => {
+    if (imageEl && canvasRef.current) {
+      drawToCanvas(canvasRef.current, imageEl, sizePreset, zoom, offsetX, offsetY, rotation);
+    }
+  }, [imageEl, sizePreset, zoom, offsetX, offsetY, rotation]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleApply = () => {
+    if (!imageEl) return;
+    if (mode === 'post' && sizePreset === 'original' && zoom === 1 && offsetX === 0 && offsetY === 0 && rotation === 0) {
+      onConfirm(file);
+      return;
+    }
+
+    const outCanvas = document.createElement('canvas');
+    drawToCanvas(outCanvas, imageEl, sizePreset, zoom, offsetX, offsetY, rotation);
+    outCanvas.toBlob(
       (blob) => {
         if (!blob) return;
-        const filename = isBanner ? 'banner.jpg' : isPost ? 'post-photo.jpg' : 'avatar.jpg';
-        const editedFile = new File([blob], filename, {
-          type: 'image/jpeg'
-        });
+        const filename = mode === 'banner' ? 'banner.jpg' : mode === 'post' ? 'post-photo.jpg' : 'avatar.jpg';
+        const editedFile = new File([blob], filename, { type: 'image/jpeg' });
         onConfirm(editedFile);
       },
       'image/jpeg',
@@ -81,53 +126,66 @@ export default function ImageEditorModal({
       isOpen={Boolean(file)}
       onClose={onCancel}
       title={
-        isBanner ? 'Edit & Crop Banner Photo' : isPost ? 'Edit & Crop Post Photo' : 'Edit & Crop Profile Photo'
+        mode === 'banner'
+          ? 'Edit & Crop Banner Photo'
+          : mode === 'post'
+            ? 'Edit & Size Post Photo'
+            : 'Edit & Crop Profile Photo'
       }
-      maxWidth={560}
+      maxWidth={600}
     >
-      {imageSrc && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {file && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Size / Aspect Ratio Options */}
+          {mode === 'post' && (
+            <div>
+              <div className="form-label" style={{ marginBottom: 6 }}>Photo Size / Aspect Ratio</div>
+              <div className="chip-grid">
+                {SIZE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    className={`chip-btn ${sizePreset === opt.key ? 'active' : ''}`}
+                    onClick={() => {
+                      setSizePreset(opt.key);
+                      setZoom(1);
+                      setOffsetX(0);
+                      setOffsetY(0);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Live WYSIWYG Canvas Preview */}
           <div
             style={{
               width: '100%',
-              height: isBanner ? 180 : isPost ? 280 : 260,
-              borderRadius: isBanner || isPost ? 12 : 16,
+              maxHeight: 320,
+              borderRadius: 12,
               overflow: 'hidden',
-              background: '#1a0c06',
+              background: '#140804',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              position: 'relative',
-              border: '1px solid var(--color-border)'
+              border: '1px solid var(--color-border)',
+              padding: 6
             }}
           >
-            <div
+            <canvas
+              ref={canvasRef}
               style={{
-                width: isBanner || isPost ? '100%' : 240,
-                height: isBanner || isPost ? '100%' : 240,
-                borderRadius: isBanner || isPost ? 0 : '50%',
-                overflow: 'hidden',
-                border: '2px dashed rgba(255,255,255,0.85)',
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
+                maxWidth: '100%',
+                maxHeight: 304,
+                width: 'auto',
+                height: 'auto',
+                borderRadius: mode === 'avatar' ? '50%' : 8,
+                display: 'block'
               }}
-            >
-              <img
-                ref={imgRef}
-                src={imageSrc}
-                alt="Preview"
-                style={{
-                  maxWidth: 'none',
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  transform: `translate(${offsetX * 0.45}%, ${offsetY * 0.45}%) scale(${zoom}) rotate(${rotation}deg)`,
-                  transition: 'transform 0.08s linear'
-                }}
-              />
-            </div>
+            />
           </div>
 
           <div className="form-group" style={{ marginBottom: 0 }}>
@@ -180,7 +238,7 @@ export default function ImageEditorModal({
                 Cancel
               </button>
               <button type="button" className="btn btn-primary" onClick={handleApply} disabled={uploading}>
-                {uploading ? 'Uploading...' : 'Save & Upload'}
+                {uploading ? 'Uploading...' : 'Save & Attach'}
               </button>
             </div>
           </div>
