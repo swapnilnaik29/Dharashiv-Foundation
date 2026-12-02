@@ -23,6 +23,7 @@ import announcementsRoutes from './routes/announcements.routes.js';
 import notificationsRoutes from './routes/notifications.routes.js';
 import reportsRoutes from './routes/reports.routes.js';
 import adminRoutes from './routes/admin.routes.js';
+import categoriesRoutes from './routes/categories.routes.js';
 import storageRoutes from './routes/storage.routes.js';
 
 export function createApp() {
@@ -102,6 +103,7 @@ export function createApp() {
   app.use('/api/v1/announcements', announcementsRoutes);
   app.use('/api/v1/notifications', notificationsRoutes);
   app.use('/api/v1/reports', reportsRoutes);
+  app.use('/api/v1/categories', categoriesRoutes);
   app.use('/api/v1/admin', adminRoutes);
   app.use('/api/v1/storage', storageRoutes);
 

@@ -368,7 +368,7 @@ export default function ProfilePage() {
             <div className="card">
               <div className="card-body">
                 <h3 style={{ margin: '0 0 14px', fontSize: 16.5, fontWeight: 700 }}>Contact Details</h3>
-                {(isOwnProfile || targetProfile.is_contact_visible) ? (
+                {(isOwnProfile || targetProfile.is_contact_visible || connection?.status === 'accepted') ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
                       <Phone size={16} color="#A83208" />
@@ -496,6 +496,16 @@ export default function ProfilePage() {
 
                 {targetProfile.profile_type === 'general' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14 }}>
+                    {targetProfile.profession && (
+                      <div>
+                        <strong>Role / Profession:</strong> {targetProfile.profession}
+                      </div>
+                    )}
+                    {targetProfile.company_name && (
+                      <div>
+                        <strong>Organization:</strong> {targetProfile.company_name}
+                      </div>
+                    )}
                     <div>
                       <strong>Community Focus:</strong> {details.community_interests || '—'}
                     </div>
