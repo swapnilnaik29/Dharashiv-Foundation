@@ -220,7 +220,7 @@ export default function FeedPage() {
                       />
                     </label>
                   </div>
-                  <button type="submit" disabled={posting || !content.trim()} className="btn btn-primary btn-sm">
+                  <button type="submit" disabled={posting || (!content.trim() && !mediaFile)} className="btn btn-primary btn-sm">
                     <Send size={14} /> {posting ? 'Publishing...' : 'Post Update'}
                   </button>
                 </div>
@@ -321,9 +321,9 @@ export default function FeedPage() {
                   >
                     <p style={{ margin: '14px 0', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{post.content}</p>
 
-                    {post.media_url && (
+                    {(post.media_url || post.post_media?.[0]?.media_url) && (
                       <img
-                        src={post.media_url}
+                        src={post.media_url || post.post_media?.[0]?.media_url}
                         alt="Post attachment"
                         style={{
                           borderRadius: 12,
@@ -445,9 +445,9 @@ export default function FeedPage() {
 
             <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{selectedPost.content}</p>
 
-            {selectedPost.media_url && (
+            {(selectedPost.media_url || selectedPost.post_media?.[0]?.media_url) && (
               <img
-                src={selectedPost.media_url}
+                src={selectedPost.media_url || selectedPost.post_media?.[0]?.media_url}
                 alt="Post media"
                 style={{ borderRadius: 12, maxHeight: 360, width: '100%', objectFit: 'contain', background: 'var(--color-surface-hover)' }}
               />

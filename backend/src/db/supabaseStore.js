@@ -196,7 +196,7 @@ export function createSupabaseStore(req) {
         .from('posts')
         .select(`
           *,
-          author:profiles(id, full_name, avatar_url, taluka, profession, role),
+          author:profiles!author_id(id, full_name, avatar_url, taluka, profession, role),
           post_media(id, media_url, storage_path)
         `)
         .order('created_at', { ascending: false })
