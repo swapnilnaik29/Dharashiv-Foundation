@@ -44,8 +44,14 @@ export default function AdminPage({ section = 'overview' }) {
     setLoading(true);
     try {
       if (section === 'overview') {
-        const res = await api.get('/admin/stats');
-        setStats(res);
+        const [statsRes, postsRes, jobsRes] = await Promise.all([
+          api.get('/admin/stats'),
+          api.get('/posts?limit=6').catch(() => ({ posts: [] })),
+          api.get('/jobs?limit=6').catch(() => ({ jobs: [] }))
+        ]);
+        setStats(statsRes);
+        setModerationPosts(postsRes.posts || []);
+        setJobs(jobsRes.jobs || []);
       } else if (section === 'members') {
         const res = await api.get(`/admin/members?q=${encodeURIComponent(memberSearch)}`);
         setMembers(res.members || []);
@@ -205,30 +211,91 @@ export default function AdminPage({ section = 'overview' }) {
       ) : (
         <>
           {section === 'overview' && (
-            <div className="grid-4">
-              <div className="card">
-                <div className="card-body">
-                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Total Members</div>
-                  <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>{stats.membersCount ?? 0}</div>
-                </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <div className="grid-4">
+                <Link to="/admin/members" className="card card-interactive">
+                  <div className="card-body">
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Total Members</div>
+                    <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>{stats.membersCount ?? 0}</div>
+                  </div>
+                </Link>
+                <Link to="/admin/moderation" className="card card-interactive">
+                  <div className="card-body">
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Community Posts</div>
+                    <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>{stats.postsCount ?? moderationPosts.length ?? 0}</div>
+                  </div>
+                </Link>
+                <Link to="/admin/jobs" className="card card-interactive">
+                  <div className="card-body">
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Active Jobs</div>
+                    <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>{stats.activeJobsCount ?? stats.jobsCount ?? jobs.length ?? 0}</div>
+                  </div>
+                </Link>
+                <Link to="/admin/moderation" className="card card-interactive">
+                  <div className="card-body">
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Pending Reports</div>
+                    <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6, color: 'var(--color-error)' }}>
+                      {stats.pendingReportsCount ?? 0}
+                    </div>
+                  </div>
+                </Link>
               </div>
-              <div className="card">
-                <div className="card-body">
-                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Community Posts</div>
-                  <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>{stats.postsCount ?? 0}</div>
+
+              <div className="grid-2">
+                <div className="card">
+                  <div className="card-body">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                      <h3 style={{ margin: 0, fontSize: 16.5 }}>Recent Community Posts</h3>
+                      <Link to="/admin/moderation" style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-primary-rust)' }}>
+                        Moderate All
+                      </Link>
+                    </div>
+                    {moderationPosts.length === 0 ? (
+                      <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-text-muted)' }}>No community posts yet.</p>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {moderationPosts.map((p) => (
+                          <div key={p.id} style={{ paddingBottom: 10, borderBottom: '1px solid var(--color-border-light)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                              <strong style={{ fontSize: 13.5 }}>{p.author?.full_name || 'Member'}</strong>
+                              <span className="badge badge-orange">{p.category}</span>
+                            </div>
+                            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 3 }}>
+                              {p.content?.slice(0, 120)}
+                              {p.content?.length > 120 ? '...' : ''}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div className="card">
-                <div className="card-body">
-                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Active Jobs</div>
-                  <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>{stats.jobsCount ?? 0}</div>
-                </div>
-              </div>
-              <div className="card">
-                <div className="card-body">
-                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Pending Reports</div>
-                  <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6, color: 'var(--color-error)' }}>
-                    {stats.pendingReportsCount ?? 0}
+
+                <div className="card">
+                  <div className="card-body">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                      <h3 style={{ margin: 0, fontSize: 16.5 }}>Active Job Listings</h3>
+                      <Link to="/admin/jobs" style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-primary-rust)' }}>
+                        Manage Jobs
+                      </Link>
+                    </div>
+                    {jobs.length === 0 ? (
+                      <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-text-muted)' }}>No active jobs yet.</p>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {jobs.map((j) => (
+                          <div key={j.id} style={{ paddingBottom: 10, borderBottom: '1px solid var(--color-border-light)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                              <strong style={{ fontSize: 13.5 }}>{j.title}</strong>
+                              <span className="badge badge-info">{j.job_type}</span>
+                            </div>
+                            <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                              {j.company_name} • {j.location}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
