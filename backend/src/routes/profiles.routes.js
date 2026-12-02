@@ -31,6 +31,7 @@ router.put(
       'full_name',
       'phone_number',
       'avatar_url',
+      'banner_url',
       'native_village',
       'taluka',
       'district',

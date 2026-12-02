@@ -23,6 +23,11 @@ const ALLOWED_UPLOADS = {
     mimes: ['image/jpeg', 'image/png', 'image/webp'],
     maxSize: 5 * 1024 * 1024
   },
+  banner: {
+    bucket: env.storageBuckets.AVATARS,
+    mimes: ['image/jpeg', 'image/png', 'image/webp'],
+    maxSize: 10 * 1024 * 1024
+  },
   post_media: {
     bucket: env.storageBuckets.POST_MEDIA,
     mimes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],

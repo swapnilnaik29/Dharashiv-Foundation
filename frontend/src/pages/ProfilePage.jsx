@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   Ban,
   Building2,
+  Camera,
   Check,
   Clock,
   Edit3,
@@ -42,7 +43,30 @@ export default function ProfilePage() {
 
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState('');
   const [editForm, setEditForm] = useState(null);
+
+  const handleUploadProfileImage = async (file, uploadType) => {
+    if (!file) return;
+    setUploadingMedia(uploadType);
+    try {
+      const fd = new FormData();
+      fd.append('uploadType', uploadType);
+      fd.append('file', file);
+      const up = await api.upload('/storage/upload', fd);
+      const url = up.fileUrl || up.url;
+      const field = uploadType === 'banner' ? 'banner_url' : 'avatar_url';
+      const res = await api.put('/profiles/me', { [field]: url });
+      setTargetProfile(res.profile);
+      setMyProfile(res.profile);
+      setEditForm((prev) => (prev ? { ...prev, [field]: url } : prev));
+      showToast(uploadType === 'banner' ? 'Banner updated!' : 'Profile photo updated!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Unable to upload image.', 'error');
+    } finally {
+      setUploadingMedia('');
+    }
+  };
 
   useEffect(() => {
     api
@@ -243,11 +267,41 @@ export default function ProfilePage() {
           <div className="card">
             <div
               style={{
-                height: 110,
-                background: 'linear-gradient(135deg, #4A1905 0%, #A83208 60%, #FF7A18 100%)',
-                borderRadius: '14px 14px 0 0'
+                height: 150,
+                background: targetProfile.banner_url
+                  ? `url(${targetProfile.banner_url}) center/cover no-repeat`
+                  : 'linear-gradient(135deg, #4A1905 0%, #A83208 60%, #FF7A18 100%)',
+                borderRadius: '14px 14px 0 0',
+                position: 'relative'
               }}
-            />
+            >
+              {isOwnProfile && (
+                <label
+                  className="btn btn-secondary btn-sm"
+                  style={{
+                    position: 'absolute',
+                    top: 12,
+                    right: 12,
+                    cursor: 'pointer',
+                    background: 'rgba(255,255,255,0.9)',
+                    color: '#1D1D1F'
+                  }}
+                >
+                  <Camera size={14} />
+                  <span>{uploadingMedia === 'banner' ? 'Uploading...' : 'Change Banner'}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    style={{ display: 'none' }}
+                    disabled={Boolean(uploadingMedia)}
+                    onChange={(e) => {
+                      handleUploadProfileImage(e.target.files?.[0], 'banner');
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              )}
+            </div>
             <div className="card-body" style={{ paddingTop: 14 }}>
               <div
                 style={{
@@ -259,18 +313,51 @@ export default function ProfilePage() {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 18, flexWrap: 'wrap' }}>
-                  <img
-                    src={getAvatarSrc(targetProfile.avatar_url)}
-                    alt={targetProfile.full_name}
-                    className="avatar"
-                    style={{
-                      width: 96,
-                      height: 96,
-                      marginTop: -54,
-                      border: '4px solid var(--color-surface)',
-                      background: 'var(--color-surface)'
-                    }}
-                  />
+                  <div style={{ position: 'relative', marginTop: -54 }}>
+                    <img
+                      src={getAvatarSrc(targetProfile.avatar_url)}
+                      alt={targetProfile.full_name}
+                      className="avatar"
+                      style={{
+                        width: 96,
+                        height: 96,
+                        border: '4px solid var(--color-surface)',
+                        background: 'var(--color-surface)'
+                      }}
+                    />
+                    {isOwnProfile && (
+                      <label
+                        title="Change profile picture"
+                        style={{
+                          position: 'absolute',
+                          bottom: 2,
+                          right: 2,
+                          width: 30,
+                          height: 30,
+                          borderRadius: '50%',
+                          background: 'var(--color-primary-orange)',
+                          color: '#fff',
+                          border: '2px solid var(--color-surface)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Camera size={14} />
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          style={{ display: 'none' }}
+                          disabled={Boolean(uploadingMedia)}
+                          onChange={(e) => {
+                            handleUploadProfileImage(e.target.files?.[0], 'avatar');
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
                   <div style={{ paddingTop: 2 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <h2 style={{ margin: 0, fontSize: 23, fontWeight: 800, color: 'var(--color-text-primary)' }}>

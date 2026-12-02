@@ -35,6 +35,7 @@ export function getSqliteDb() {
       email TEXT NOT NULL UNIQUE,
       phone_number TEXT,
       avatar_url TEXT,
+      banner_url TEXT,
       native_village TEXT,
       taluka TEXT,
       district TEXT NOT NULL DEFAULT 'Dharashiv',
@@ -275,6 +276,9 @@ export function getSqliteDb() {
   }
   if (!profileCols.includes('profile_details')) {
     db.exec("ALTER TABLE profiles ADD COLUMN profile_details TEXT DEFAULT '{}';");
+  }
+  if (!profileCols.includes('banner_url')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN banner_url TEXT;');
   }
 
   const msgCols = db.prepare('PRAGMA table_info(messages)').all().map((c) => c.name);

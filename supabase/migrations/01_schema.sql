@@ -11,6 +11,7 @@ CREATE TABLE public.profiles (
   email TEXT NOT NULL UNIQUE,
   phone_number TEXT,
   avatar_url TEXT,
+  banner_url TEXT,
   native_village TEXT,
   taluka TEXT CHECK (taluka IN ('Dharashiv', 'Tuljapur', 'Omerga', 'Kalamb', 'Paranda', 'Bhum', 'Lohara', 'Washi')),
   district TEXT DEFAULT 'Dharashiv',
