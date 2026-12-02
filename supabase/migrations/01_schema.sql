@@ -165,6 +165,8 @@ CREATE TABLE public.events (
   taluka TEXT NOT NULL CHECK (taluka IN ('Dharashiv', 'Tuljapur', 'Omerga', 'Kalamb', 'Paranda', 'Bhum', 'Lohara', 'Washi')),
   category TEXT NOT NULL,
   capacity INT NOT NULL DEFAULT 100,
+  attendees_count INT NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'upcoming' CHECK (status IN ('upcoming', 'ongoing', 'completed', 'cancelled')),
   banner_url TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -175,6 +177,7 @@ CREATE TABLE public.event_registrations (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   event_id UUID NOT NULL REFERENCES public.events(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'registered',
   registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE(event_id, user_id)
 );
@@ -186,6 +189,7 @@ CREATE TABLE public.announcements (
   title TEXT NOT NULL,
   content TEXT NOT NULL,
   priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal', 'high', 'urgent')),
+  status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending', 'approved', 'rejected')),
   is_official BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
