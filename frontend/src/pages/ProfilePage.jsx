@@ -24,7 +24,7 @@ import ProfileTypeBadge from '../components/ProfileTypeBadge';
 import { api } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { DEFAULT_CATEGORIES, PROFILE_TYPES, TALUKAS } from '../config/constants';
+import { DEFAULT_CATEGORIES, NETWORKING_INTEREST_OPTIONS, PROFILE_TYPES, TALUKAS } from '../config/constants';
 import { getAvatarSrc } from '../utils/format';
 
 export default function ProfilePage() {
@@ -88,6 +88,7 @@ export default function ProfilePage() {
       phone_number: p?.phone_number || '',
       native_village: p?.native_village || '',
       taluka: p?.taluka || '',
+      district: p?.district || 'Dharashiv',
       current_city: p?.current_city || '',
       profile_type: ['student', 'professional', 'business_owner', 'general'].includes(p?.profile_type)
         ? p.profile_type
@@ -100,6 +101,7 @@ export default function ProfilePage() {
       business_description: p?.business_description || '',
       website_url: p?.website_url || '',
       linkedin_url: p?.linkedin_url || '',
+      networking_interests: Array.isArray(p?.networking_interests) ? p.networking_interests : [],
       details: {
         institution: d.institution || '',
         course: d.course || '',
@@ -129,6 +131,7 @@ export default function ProfilePage() {
         phone_number: editForm.phone_number.trim(),
         native_village: editForm.native_village.trim(),
         taluka: editForm.taluka,
+        district: editForm.district.trim() || 'Dharashiv',
         current_city: editForm.current_city.trim(),
         profile_type: editForm.profile_type,
         profession: editForm.profession.trim() || null,
@@ -139,7 +142,9 @@ export default function ProfilePage() {
         business_description: editForm.business_description.trim() || null,
         website_url: editForm.website_url.trim() || null,
         linkedin_url: editForm.linkedin_url.trim() || null,
-        profile_details: editForm.details
+        networking_interests: editForm.networking_interests,
+        profile_details: editForm.details,
+        is_profile_completed: true
       });
       setTargetProfile(res.profile);
       setMyProfile(res.profile);
@@ -607,6 +612,15 @@ export default function ProfilePage() {
                   onChange={(e) => setEditForm({ ...editForm, current_city: e.target.value })}
                 />
               </div>
+              <div className="form-group">
+                <label className="form-label">District</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={editForm.district}
+                  onChange={(e) => setEditForm({ ...editForm, district: e.target.value })}
+                />
+              </div>
             </div>
 
             {editForm.profile_type === 'student' && (
@@ -633,6 +647,28 @@ export default function ProfilePage() {
                     }
                   />
                 </div>
+                <div className="form-group">
+                  <label className="form-label">Expected Graduation Year</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={editForm.details.graduation_year}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, details: { ...editForm.details, graduation_year: e.target.value } })
+                    }
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Key Skills / Career Goal</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={editForm.details.skills_learning}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, details: { ...editForm.details, skills_learning: e.target.value } })
+                    }
+                  />
+                </div>
               </div>
             )}
 
@@ -654,6 +690,43 @@ export default function ProfilePage() {
                     className="form-control"
                     value={editForm.company_name}
                     onChange={(e) => setEditForm({ ...editForm, company_name: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Industry Sector</label>
+                  <select
+                    className="form-control"
+                    value={editForm.business_category}
+                    onChange={(e) => setEditForm({ ...editForm, business_category: e.target.value })}
+                  >
+                    <option value="">Select Industry Sector</option>
+                    {categories.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Years of Experience</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={editForm.details.experience_years}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, details: { ...editForm.details, experience_years: e.target.value } })
+                    }
+                  />
+                </div>
+                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="form-label">Core Expertise / Skills</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={editForm.details.skills}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, details: { ...editForm.details, skills: e.target.value } })
+                    }
                   />
                 </div>
               </div>
@@ -685,6 +758,43 @@ export default function ProfilePage() {
                     ))}
                   </select>
                 </div>
+                <div className="form-group">
+                  <label className="form-label">Business Model</label>
+                  <select
+                    className="form-control"
+                    value={editForm.business_type}
+                    onChange={(e) => setEditForm({ ...editForm, business_type: e.target.value })}
+                  >
+                    <option value="">Select Business Type</option>
+                    <option value="B2B">B2B</option>
+                    <option value="B2C">B2C</option>
+                    <option value="B2B & B2C">B2B &amp; B2C</option>
+                    <option value="Manufacturing">Manufacturing</option>
+                    <option value="Retail / Wholesale">Retail / Wholesale</option>
+                    <option value="Agribusiness">Agribusiness</option>
+                    <option value="Services">Services</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Business Stage / Team Size</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={editForm.details.business_stage}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, details: { ...editForm.details, business_stage: e.target.value } })
+                    }
+                  />
+                </div>
+                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="form-label">Products / Services Offered</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={editForm.services_offered}
+                    onChange={(e) => setEditForm({ ...editForm, services_offered: e.target.value })}
+                  />
+                </div>
                 <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                   <label className="form-label">Business Description</label>
                   <textarea
@@ -697,15 +807,85 @@ export default function ProfilePage() {
             )}
 
             {editForm.profile_type === 'general' && (
-              <div className="form-group">
-                <label className="form-label">Introduction / Bio</label>
-                <textarea
-                  className="form-control"
-                  value={editForm.details.bio}
-                  onChange={(e) => setEditForm({ ...editForm, details: { ...editForm.details, bio: e.target.value } })}
-                />
+              <div className="grid-2">
+                <div className="form-group">
+                  <label className="form-label">Role / Community Focus</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={editForm.profession}
+                    onChange={(e) => setEditForm({ ...editForm, profession: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Areas You Support</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={editForm.details.community_interests}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, details: { ...editForm.details, community_interests: e.target.value } })
+                    }
+                  />
+                </div>
+                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="form-label">Introduction / Bio</label>
+                  <textarea
+                    className="form-control"
+                    value={editForm.details.bio}
+                    onChange={(e) => setEditForm({ ...editForm, details: { ...editForm.details, bio: e.target.value } })}
+                  />
+                </div>
               </div>
             )}
+
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label">LinkedIn Profile URL</label>
+                <input
+                  type="url"
+                  className="form-control"
+                  value={editForm.linkedin_url}
+                  onChange={(e) => setEditForm({ ...editForm, linkedin_url: e.target.value })}
+                  placeholder="https://linkedin.com/in/your-profile"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Website / Portfolio URL</label>
+                <input
+                  type="url"
+                  className="form-control"
+                  value={editForm.website_url}
+                  onChange={(e) => setEditForm({ ...editForm, website_url: e.target.value })}
+                  placeholder="https://yourwebsite.com"
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Networking Interests</label>
+              <div className="chip-grid">
+                {NETWORKING_INTEREST_OPTIONS.map((tag) => {
+                  const active = (editForm.networking_interests || []).includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      className={`chip-btn ${active ? 'active' : ''}`}
+                      onClick={() => {
+                        const list = editForm.networking_interests || [];
+                        setEditForm({
+                          ...editForm,
+                          networking_interests: active ? list.filter((t) => t !== tag) : [...list, tag]
+                        });
+                      }}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 12 }}>
               <button type="button" className="btn btn-secondary" onClick={() => setEditOpen(false)}>
