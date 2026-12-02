@@ -95,7 +95,7 @@ Do **not** include `node_modules/`, `local_data/`, `local_buckets/`, or `.env` i
 From PowerShell inside the `backend/` folder:
 ```powershell
 cd backend
-Compress-Archive -Path package.json, Procfile, .platform, src -DestinationPath ..\dharashiv-backend.zip -Force
+tar.exe -a -c -f ..\dharashiv-backend.zip package.json package-lock.json Procfile .platform src
 cd ..
 ```
 *(Verify that `package.json` is at the top level of `dharashiv-backend.zip`, not nested inside a subfolder.)*
