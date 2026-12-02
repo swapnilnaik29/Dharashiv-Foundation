@@ -44,8 +44,9 @@ export default function JobDetailsPage() {
     setApplying(true);
     try {
       const fd = new FormData();
+      fd.append('uploadType', 'resume');
       fd.append('file', resumeFile);
-      const uploadRes = await api.upload('/uploads/resume', fd);
+      const uploadRes = await api.upload('/storage/upload', fd);
 
       await api.post(`/jobs/${job.id}/apply`, {
         resumeStoragePath: uploadRes.storagePath,

@@ -57,9 +57,10 @@ export default function FeedPage() {
 
       if (mediaFile) {
         const fd = new FormData();
+        fd.append('uploadType', 'post_media');
         fd.append('file', mediaFile);
-        const uploadRes = await api.upload('/uploads/post-media', fd);
-        mediaUrl = uploadRes.url;
+        const uploadRes = await api.upload('/storage/upload', fd);
+        mediaUrl = uploadRes.fileUrl || uploadRes.url;
         storagePath = uploadRes.storagePath;
       }
 

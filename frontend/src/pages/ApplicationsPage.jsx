@@ -49,11 +49,15 @@ export default function ApplicationsPage() {
     }
   };
 
-  const handleDownloadResume = async (appId, storagePath) => {
+  const handleDownloadResume = async (appId, storagePath, filename) => {
     try {
-      const params = new URLSearchParams({ applicationId: appId, path: storagePath });
-      const res = await api.get(`/uploads/resume-url?${params.toString()}`);
-      if (res.signedUrl) window.open(res.signedUrl, '_blank', 'noopener,noreferrer');
+      const res = await api.post('/storage/download-url', {
+        applicationId: appId,
+        storagePath,
+        filename
+      });
+      const targetUrl = res.downloadUrl || res.signedUrl;
+      if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
       showToast(err.message || 'Unable to download resume.', 'error');
     }
@@ -115,7 +119,7 @@ export default function ApplicationsPage() {
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => handleDownloadResume(app.id, app.resume_storage_path)}
+                      onClick={() => handleDownloadResume(app.id, app.resume_storage_path, app.resume_filename)}
                     >
                       <Download size={14} /> Resume
                     </button>
