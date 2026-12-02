@@ -1,12 +1,23 @@
 {
   "name": "dharashiv-foundation-frontend",
-  "version": "1.0.0",
-  "description": "Dharashiv Foundation — Static Frontend (HTML5, CSS3, ES Modules)",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Dharashiv Foundation — Production React + Vite Web Application",
   "type": "module",
   "scripts": {
-    "build": "node build-env.js",
-    "dev": "node dev-server.js",
-    "serve": "node dev-server.js",
-    "test": "node --check dev-server.js && node --check build-env.js"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.4",
+    "lucide-react": "^0.453.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.3",
+    "vite": "^5.4.11"
   }
 }

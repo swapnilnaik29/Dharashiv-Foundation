@@ -1,9 +1,9 @@
 # Step-by-Step Deployment Guide — Dharashiv Foundation
 
 This project is strictly separated into `frontend/` and `backend/`, each with its own `.env` / `.env.example` and `package.json`:
-- **Frontend (`frontend/`):** Static HTML5, CSS3, Vanilla JS + `frontend/.env` — deployed on **Vercel**
-- **Backend (`backend/`):** Scalable Node.js / Express API + `backend/.env` — deployed on **AWS Elastic Beanstalk** (or **Render**)
-- **Relational Database:** **Supabase PostgreSQL** (`supabase/migrations/`)
+- **Frontend (`frontend/`):** React + Vite SPA (`frontend/src/`, `frontend/public/assets/`) + `frontend/.env` — deployed on **Vercel**
+- **Backend (`backend/`):** Scalable Node.js / Express API + `backend/.env` — deployed on **Render** or **AWS Elastic Beanstalk**
+- **Relational Database:** **Supabase PostgreSQL** (`supabase/migrations/RESET_AND_REBUILD.sql`)
 - **File / Disk Storage:** **Supabase Storage Buckets** (`post-media`, `avatars`, `attachments`, `resumes`) — *no AWS S3 bucket required*
 - **Local Testing:** **SQLite** (`backend/local_data/dharashiv.db`) + **Local Folder Buckets** (`backend/local_buckets/`)
 
@@ -27,11 +27,13 @@ Before deploying to the cloud, you can verify everything locally with zero cloud
    - SQLite database at `backend/local_data/dharashiv.db`
    - Local folder buckets at `backend/local_buckets/{post-media,avatars,attachments,resumes}`
 
-3. Open Terminal 2 (at the project root) and start the frontend:
+3. Open Terminal 2 and start the React + Vite frontend:
    ```bash
-   node frontend/dev-server.js
+   cd frontend
+   npm install
+   npm run dev
    ```
-4. Open `http://127.0.0.1:3000/login.html` in your browser and use the **Local SQLite Testing Sign-In** box to test Member, Employer, Messaging, Job Applications, and Admin Moderation flows.
+4. Open `http://127.0.0.1:3000/login` in your browser.
 
 ---
 
@@ -44,14 +46,9 @@ Before deploying to the cloud, you can verify everything locally with zero cloud
    - **`anon` public key** (`SUPABASE_ANON_KEY`)
    - **`service_role` secret key** (`SUPABASE_SERVICE_ROLE_KEY`) — *keep this secret on your backend only!*
 
-### 2.2 Run SQL Migrations (Creates All Tables + Storage Buckets)
+### 2.2 Run Unified Reset & Rebuild SQL Script
 1. In Supabase Dashboard, open **SQL Editor -> New query**.
-2. Run each file from `supabase/migrations/` **one by one in this exact order**:
-   1. `supabase/migrations/20261028000001_initial_schema.sql` *(creates all 18 PostgreSQL tables)*
-   2. `supabase/migrations/20261028000002_functions_triggers.sql` *(creates auto-profile trigger, counters, and `is_admin()`)*
-   3. `supabase/migrations/20261028000003_rls_policies.sql` *(enables Row-Level Security policies)*
-   4. `supabase/migrations/20261028000004_seed_data.sql` *(seeds the 10 industry categories and platform settings)*
-   5. `supabase/migrations/20261202000005_storage_buckets.sql` *(creates the 4 Supabase Storage buckets & policies)*
+2. Paste and run **`supabase/migrations/RESET_AND_REBUILD.sql`** (drops any legacy `public` tables/functions/triggers and recreates all 19 tables, privacy/profile-type columns, RLS policies, triggers, seed categories, and all 4 Supabase Storage buckets).
 
 3. Verify the buckets:
    - Go to **Storage -> Buckets** in Supabase.
@@ -74,8 +71,8 @@ Before deploying to the cloud, you can verify everything locally with zero cloud
 5. In **Supabase -> Authentication -> URL Configuration**:
    - **Site URL:** `https://dharashiv-foundation-jade.vercel.app`
    - **Redirect URLs:** add:
-     - `http://127.0.0.1:3000/auth-callback.html`
-     - `https://dharashiv-foundation-jade.vercel.app/auth-callback.html`
+     - `http://127.0.0.1:3000/auth-callback`
+     - `https://dharashiv-foundation-jade.vercel.app/auth-callback`
      - `https://dharashiv-foundation-jade.vercel.app/**`
 
 ---
@@ -144,32 +141,32 @@ In **Vercel Dashboard -> Project Settings -> Environment Variables**, add these 
 - `SUPABASE_ANON_KEY` = `<your-supabase-anon-key>`
 - `API_BASE_URL` = `https://<your-https-backend-domain>/api/v1`
 
-During deployment, `vercel.json` runs `node frontend/build-env.js` (or `node build-env.js` if Root Directory is `frontend`) to generate `frontend/js/env.js` from these Environment Variables before serving the static site.
+During deployment, Vite compiles the React application into `frontend/dist` (`dist` if Root Directory is `frontend`) and embeds these Environment Variables at build time.
 
 ### 4.2 Push to GitHub & Deploy on Vercel
 1. Commit and push your code to GitHub:
    ```bash
    git add -A
-   git commit -m "deploy: configure backend and supabase storage"
+   git commit -m "deploy: react frontend, privacy controls, and schema updates"
    git push origin main
    ```
 2. Open [https://vercel.com/dashboard](https://vercel.com/dashboard) -> **Add New... -> Project**.
 3. Import your GitHub repository.
-4. Leave **Framework Preset** as `Other` (root `vercel.json` builds and outputs `frontend/`, or you can set **Root Directory** to `frontend`).
-5. Click **Deploy** and redeploy after saving Environment Variables so `frontend/js/env.js` is generated.
+4. `vercel.json` is preconfigured for Vite (`frontend/dist`, or set **Root Directory** to `frontend`).
+5. Click **Deploy** and redeploy after saving Environment Variables.
 
 ### 4.3 Whitelist Your Live Vercel URL (`https://dharashiv-foundation-jade.vercel.app`)
 Make sure `https://dharashiv-foundation-jade.vercel.app` (without trailing slash) is added to:
 1. **Google Cloud Console -> OAuth Client -> Authorized JavaScript origins**
-2. **Supabase -> Authentication -> URL Configuration** (`Site URL` and `Redirect URLs` with `/auth-callback.html` and `/**`)
-3. **AWS Elastic Beanstalk -> Environment properties -> `ALLOWED_ORIGINS`**
+2. **Supabase -> Authentication -> URL Configuration** (`Site URL` and `Redirect URLs` with `/auth-callback` and `/**`)
+3. **Render / Elastic Beanstalk -> Environment variables -> `ALLOWED_ORIGINS`**
 
 ---
 
 ## Step 5: Promote Admin & Verify Live Flows
 
 1. Open your Vercel URL and sign in once with Google.
-2. Complete your profile on `/register.html`.
+2. Complete onboarding on `/onboarding` (choose Student, Professional, Business Owner, or General Member and enter your phone number).
 3. In **Supabase -> SQL Editor**, promote your account to admin:
    ```sql
    UPDATE public.profiles
@@ -177,7 +174,8 @@ Make sure `https://dharashiv-foundation-jade.vercel.app` (without trailing slash
    WHERE email = 'your-email@gmail.com';
    ```
 4. Sign out and sign back in, then verify:
-   - **Posts with Media (`/feed.html`):** Upload an image -> stored in Supabase `post-media` bucket -> visible on feed.
-   - **Jobs & Applications (`/jobs.html`, `/applications.html`):** Apply with a PDF/DOCX resume -> stored in private Supabase `resumes` bucket -> visible to applicant in **My Submitted Applications** and to employer in **Applications Received** with working **Download Resume**.
-   - **Direct Messaging (`/messages.html`):** Click **Message** on a member's profile -> conversation creates automatically -> messages send and load.
-   - **Moderation Queue (`/admin/moderation.html`):** Report a post -> admin sees the reporter, reason, and full reported post content/image and can resolve or dismiss.
+   - **Network & Contact Privacy (`/network`, `/profile/:id`):** Confirm phone number and email are hidden until two members accept a connection, and test **Block / Unblock**.
+   - **Posts with Media (`/feed`):** Upload an image -> stored in Supabase `post-media` bucket -> visible on feed.
+   - **Jobs & Applications (`/jobs`, `/applications`):** Apply with a PDF/DOCX resume -> stored in private Supabase `resumes` bucket -> downloadable via signed URL.
+   - **Direct Messaging (`/messages`):** Click **Message** on a member's profile -> conversation creates automatically -> messages send and load.
+   - **Moderation Queue (`/admin/moderation`):** Report a post -> admin can resolve or dismiss.

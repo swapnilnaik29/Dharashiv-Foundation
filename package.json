@@ -4,13 +4,13 @@
   "description": "Dharashiv Foundation — Regional Community & Business Networking Platform (Frontend + Scalable Backend)",
   "type": "module",
   "scripts": {
-    "build": "echo 'Static frontend ready'",
-    "dev:frontend": "node frontend/dev-server.js",
+    "build": "cd frontend && npm install && npm run build",
+    "dev:frontend": "cd frontend && npm run dev",
     "dev:backend": "node --watch backend/src/server.js",
     "dev:backend:local": "node --watch backend/src/local-entry.js",
     "start:backend": "node backend/src/server.js",
     "start:backend:local": "node backend/src/local-entry.js",
-    "test": "node --check frontend/dev-server.js && node --check backend/src/server.js"
+    "test": "node --check backend/src/server.js && node --check frontend/vite.config.js"
   },
   "keywords": [
     "supabase",

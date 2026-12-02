@@ -13,8 +13,44 @@ router.get(
   '/',
   asyncHandler(async (req, res) => {
     const store = getStore(req);
-    const connections = await store.listConnections(req.user.id);
+    const connections = await store.listConnections(req.user.id, req.profile?.role === 'admin');
     res.json({ connections });
+  })
+);
+
+// GET /api/v1/connections/blocked
+router.get(
+  '/blocked',
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    const blocked = await store.listBlockedUsers(req.user.id);
+    res.json({ blocked });
+  })
+);
+
+// POST /api/v1/connections/block
+router.post(
+  '/block',
+  writeRateLimiter,
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    const { targetUserId } = req.body;
+    if (!targetUserId || targetUserId === req.user.id) {
+      return res.status(400).json({ error: 'Invalid target user ID.' });
+    }
+    const connection = await store.blockUser({ blockerId: req.user.id, targetUserId });
+    res.status(200).json({ connection });
+  })
+);
+
+// DELETE /api/v1/connections/block/:targetUserId
+router.delete(
+  '/block/:targetUserId',
+  writeRateLimiter,
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    await store.unblockUser({ blockerId: req.user.id, targetUserId: req.params.targetUserId });
+    res.json({ success: true });
   })
 );
 

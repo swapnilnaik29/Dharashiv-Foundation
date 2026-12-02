@@ -33,17 +33,20 @@ export function getSqliteDb() {
       id TEXT PRIMARY KEY,
       full_name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
+      phone_number TEXT,
       avatar_url TEXT,
       native_village TEXT,
       taluka TEXT,
       district TEXT NOT NULL DEFAULT 'Dharashiv',
       current_city TEXT,
+      profile_type TEXT NOT NULL DEFAULT 'general',
       profession TEXT,
       company_name TEXT,
       business_category TEXT,
       business_type TEXT,
       business_description TEXT,
       services_offered TEXT,
+      profile_details TEXT DEFAULT '{}',
       networking_interests TEXT DEFAULT '[]',
       website_url TEXT,
       linkedin_url TEXT,
@@ -257,6 +260,18 @@ export function getSqliteDb() {
     'Community standards for posting and networking.',
     now
   );
+
+  // Safe column migrations for existing local SQLite databases
+  const profileCols = db.prepare('PRAGMA table_info(profiles)').all().map((c) => c.name);
+  if (!profileCols.includes('phone_number')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN phone_number TEXT;');
+  }
+  if (!profileCols.includes('profile_type')) {
+    db.exec("ALTER TABLE profiles ADD COLUMN profile_type TEXT NOT NULL DEFAULT 'general';");
+  }
+  if (!profileCols.includes('profile_details')) {
+    db.exec("ALTER TABLE profiles ADD COLUMN profile_details TEXT DEFAULT '{}';");
+  }
 
   dbInstance = db;
   console.log(`🗄️  Local SQLite database ready at: ${env.localDbPath}`);

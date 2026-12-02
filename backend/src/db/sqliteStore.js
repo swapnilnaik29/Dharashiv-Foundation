@@ -16,11 +16,37 @@ function normalizeProfile(row) {
       interests = [];
     }
   }
+  let details = {};
+  if (row.profile_details && typeof row.profile_details === 'object' && !Array.isArray(row.profile_details)) {
+    details = row.profile_details;
+  } else if (typeof row.profile_details === 'string') {
+    try {
+      const parsed = JSON.parse(row.profile_details);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) details = parsed;
+    } catch {
+      details = {};
+    }
+  }
   return {
     ...row,
+    profile_type: row.profile_type || 'general',
     is_active: Boolean(row.is_active),
     is_profile_completed: Boolean(row.is_profile_completed),
-    networking_interests: interests
+    networking_interests: interests,
+    profile_details: details
+  };
+}
+
+function sanitizeProfileForViewer(profile, viewerId, isAdmin, acceptedSet) {
+  if (!profile) return null;
+  const canSeeContact = Boolean(
+    isAdmin || profile.id === viewerId || (acceptedSet && acceptedSet.has(profile.id))
+  );
+  return {
+    ...profile,
+    email: canSeeContact ? profile.email : null,
+    phone_number: canSeeContact ? profile.phone_number : null,
+    is_contact_visible: canSeeContact
   };
 }
 
@@ -121,17 +147,20 @@ export const sqliteStore = {
     db.prepare(`
       UPDATE profiles SET
         full_name = ?,
+        phone_number = ?,
         avatar_url = ?,
         native_village = ?,
         taluka = ?,
         district = ?,
         current_city = ?,
+        profile_type = ?,
         profession = ?,
         company_name = ?,
         business_category = ?,
         business_type = ?,
         business_description = ?,
         services_offered = ?,
+        profile_details = ?,
         networking_interests = ?,
         website_url = ?,
         linkedin_url = ?,
@@ -140,17 +169,20 @@ export const sqliteStore = {
       WHERE id = ?
     `).run(
       merged.full_name,
+      merged.phone_number || null,
       merged.avatar_url || '',
       merged.native_village || null,
       merged.taluka || null,
       merged.district || 'Dharashiv',
       merged.current_city || null,
+      merged.profile_type || 'general',
       merged.profession || null,
       merged.company_name || null,
       merged.business_category || null,
       merged.business_type || null,
       merged.business_description || null,
       merged.services_offered || null,
+      JSON.stringify(merged.profile_details || {}),
       JSON.stringify(merged.networking_interests || []),
       merged.website_url || null,
       merged.linkedin_url || null,
@@ -162,7 +194,54 @@ export const sqliteStore = {
     return this.getProfileById(user.id);
   },
 
-  async listProfiles({ q, taluka, category, profession, excludeUserId, limit = 50 }) {
+  async getConnectionSetsForUser(userId) {
+    const db = getSqliteDb();
+    const rows = db
+      .prepare('SELECT * FROM connections WHERE requester_id = ? OR recipient_id = ?')
+      .all(userId, userId);
+
+    const acceptedSet = new Set();
+    const blockedSet = new Set();
+    const connectionByOther = new Map();
+
+    for (const c of rows) {
+      const otherId = c.requester_id === userId ? c.recipient_id : c.requester_id;
+      connectionByOther.set(otherId, c);
+      if (c.status === 'accepted') acceptedSet.add(otherId);
+      if (c.status === 'blocked') blockedSet.add(otherId);
+    }
+
+    return { acceptedSet, blockedSet, connectionByOther };
+  },
+
+  async getProfileForViewer({ targetId, viewerId, isAdmin = false }) {
+    const profile = await this.getProfileById(targetId);
+    if (!profile) return null;
+
+    const db = getSqliteDb();
+    const conn = db
+      .prepare(
+        'SELECT * FROM connections WHERE (requester_id = ? AND recipient_id = ?) OR (requester_id = ? AND recipient_id = ?) LIMIT 1'
+      )
+      .get(viewerId, targetId, targetId, viewerId);
+
+    const isBlocked = conn?.status === 'blocked';
+    const isBlockedByMe = isBlocked && conn.requester_id === viewerId;
+    const isBlockedMe = isBlocked && conn.requester_id === targetId;
+
+    if (isBlockedMe && !isAdmin) {
+      return null;
+    }
+
+    const acceptedSet = new Set(conn?.status === 'accepted' ? [targetId] : []);
+    return {
+      profile: sanitizeProfileForViewer(profile, viewerId, isAdmin, acceptedSet),
+      connection: conn || null,
+      isBlockedByMe
+    };
+  },
+
+  async listProfiles({ q, taluka, category, profession, profileType, excludeUserId, viewerId, isAdmin = false, limit = 100 }) {
     const db = getSqliteDb();
     let sql = 'SELECT * FROM profiles WHERE is_active = 1';
     const params = [];
@@ -183,19 +262,51 @@ export const sqliteStore = {
       sql += ' AND profession = ?';
       params.push(profession);
     }
+    if (profileType) {
+      sql += ' AND profile_type = ?';
+      params.push(profileType);
+    }
     sql += ' ORDER BY created_at DESC LIMIT ?';
     params.push(limit);
 
     let list = db.prepare(sql).all(...params).map(normalizeProfile);
+
+    if (viewerId) {
+      const { acceptedSet, blockedSet, connectionByOther } = await this.getConnectionSetsForUser(viewerId);
+      list = list
+        .filter((m) => !blockedSet.has(m.id))
+        .map((m) => {
+          const conn = connectionByOther.get(m.id) || null;
+          let relationship = 'none';
+          if (conn) {
+            if (conn.status === 'accepted') relationship = 'accepted';
+            else if (conn.status === 'pending') {
+              relationship = conn.requester_id === viewerId ? 'pending_sent' : 'pending_received';
+            } else {
+              relationship = conn.status;
+            }
+          }
+          return {
+            ...sanitizeProfileForViewer(m, viewerId, isAdmin, acceptedSet),
+            connection: conn,
+            relationship_status: relationship
+          };
+        });
+    }
+
     if (q && q.trim()) {
       const search = q.toLowerCase().trim();
       list = list.filter(
         (m) =>
           m.full_name?.toLowerCase().includes(search) ||
           m.company_name?.toLowerCase().includes(search) ||
+          m.profession?.toLowerCase().includes(search) ||
           m.services_offered?.toLowerCase().includes(search) ||
           m.business_description?.toLowerCase().includes(search) ||
-          m.native_village?.toLowerCase().includes(search)
+          m.business_category?.toLowerCase().includes(search) ||
+          m.native_village?.toLowerCase().includes(search) ||
+          m.taluka?.toLowerCase().includes(search) ||
+          m.current_city?.toLowerCase().includes(search)
       );
     }
     return list;
@@ -318,17 +429,28 @@ export const sqliteStore = {
   },
 
   // ---------------- Connections ----------------
-  async listConnections(userId) {
+  async listConnections(userId, isAdmin = false) {
     const db = getSqliteDb();
     const rows = db
       .prepare('SELECT * FROM connections WHERE requester_id = ? OR recipient_id = ? ORDER BY created_at DESC')
       .all(userId, userId);
 
-    return rows.map((c) => ({
-      ...c,
-      requester: normalizeProfile(db.prepare('SELECT * FROM profiles WHERE id = ?').get(c.requester_id)),
-      recipient: normalizeProfile(db.prepare('SELECT * FROM profiles WHERE id = ?').get(c.recipient_id))
-    }));
+    const acceptedSet = new Set();
+    for (const c of rows) {
+      if (c.status === 'accepted') {
+        acceptedSet.add(c.requester_id === userId ? c.recipient_id : c.requester_id);
+      }
+    }
+
+    return rows.map((c) => {
+      const reqProfile = normalizeProfile(db.prepare('SELECT * FROM profiles WHERE id = ?').get(c.requester_id));
+      const recProfile = normalizeProfile(db.prepare('SELECT * FROM profiles WHERE id = ?').get(c.recipient_id));
+      return {
+        ...c,
+        requester: sanitizeProfileForViewer(reqProfile, userId, isAdmin, acceptedSet),
+        recipient: sanitizeProfileForViewer(recProfile, userId, isAdmin, acceptedSet)
+      };
+    });
   },
 
   async createConnection({ requesterId, recipientId, senderName }) {
@@ -338,7 +460,12 @@ export const sqliteStore = {
         'SELECT * FROM connections WHERE (requester_id = ? AND recipient_id = ?) OR (requester_id = ? AND recipient_id = ?)'
       )
       .get(requesterId, recipientId, recipientId, requesterId);
-    if (existing) return existing;
+    if (existing) {
+      if (existing.status === 'blocked') {
+        throw Object.assign(new Error('Cannot connect with a blocked user.'), { status: 403 });
+      }
+      return existing;
+    }
 
     const id = uid();
     const now = nowIso();
@@ -355,7 +482,7 @@ export const sqliteStore = {
       'connection_request',
       'New Connection Request',
       `${senderName || 'A member'} sent you a networking connection request.`,
-      '/connections.html',
+      '/network',
       now
     );
 
@@ -369,8 +496,16 @@ export const sqliteStore = {
     if (existing.requester_id !== userId && existing.recipient_id !== userId) {
       throw Object.assign(new Error('Forbidden.'), { status: 403 });
     }
+    if (existing.status === 'blocked') {
+      throw Object.assign(new Error('Blocked connection must be unblocked first.'), { status: 403 });
+    }
 
     const now = nowIso();
+    if (status === 'blocked') {
+      const otherId = existing.requester_id === userId ? existing.recipient_id : existing.requester_id;
+      return this.blockUser({ blockerId: userId, targetUserId: otherId });
+    }
+
     db.prepare('UPDATE connections SET status = ?, updated_at = ? WHERE id = ?').run(status, now, connId);
 
     if (status === 'accepted') {
@@ -382,8 +517,8 @@ export const sqliteStore = {
         userId,
         'connection_accepted',
         'Connection Request Accepted',
-        `${actorName || 'A member'} accepted your connection request. You can now chat directly!`,
-        `/messages.html?with=${userId}`,
+        `${actorName || 'A member'} accepted your connection request. You can now chat and view contact details!`,
+        `/messages?with=${userId}`,
         now
       );
     }
@@ -398,7 +533,73 @@ export const sqliteStore = {
     if (existing.requester_id !== userId && existing.recipient_id !== userId) {
       throw Object.assign(new Error('Forbidden.'), { status: 403 });
     }
+    if (existing.status === 'blocked' && existing.requester_id !== userId) {
+      throw Object.assign(new Error('Only the user who placed a block can remove it.'), { status: 403 });
+    }
     db.prepare('DELETE FROM connections WHERE id = ?').run(connId);
+  },
+
+  async listBlockedUsers(userId) {
+    const db = getSqliteDb();
+    const rows = db
+      .prepare("SELECT * FROM connections WHERE requester_id = ? AND status = 'blocked' ORDER BY updated_at DESC")
+      .all(userId);
+    const emptySet = new Set();
+    return rows
+      .map((r) => {
+        const target = normalizeProfile(db.prepare('SELECT * FROM profiles WHERE id = ?').get(r.recipient_id));
+        if (!target) return null;
+        return {
+          id: r.id,
+          blocked_at: r.updated_at || r.created_at,
+          user: sanitizeProfileForViewer(target, userId, false, emptySet)
+        };
+      })
+      .filter(Boolean);
+  },
+
+  async blockUser({ blockerId, targetUserId }) {
+    const db = getSqliteDb();
+    const existing = db
+      .prepare(
+        'SELECT * FROM connections WHERE (requester_id = ? AND recipient_id = ?) OR (requester_id = ? AND recipient_id = ?)'
+      )
+      .get(blockerId, targetUserId, targetUserId, blockerId);
+    const now = nowIso();
+    if (existing) {
+      if (existing.status === 'blocked' && existing.requester_id === targetUserId) {
+        throw Object.assign(new Error('Action not permitted on this connection.'), { status: 403 });
+      }
+      db.prepare(
+        "UPDATE connections SET requester_id = ?, recipient_id = ?, status = 'blocked', updated_at = ? WHERE id = ?"
+      ).run(blockerId, targetUserId, now, existing.id);
+      return db.prepare('SELECT * FROM connections WHERE id = ?').get(existing.id);
+    }
+
+    const id = uid();
+    db.prepare(
+      "INSERT INTO connections (id, requester_id, recipient_id, status, created_at, updated_at) VALUES (?, ?, ?, 'blocked', ?, ?)"
+    ).run(id, blockerId, targetUserId, now, now);
+    return db.prepare('SELECT * FROM connections WHERE id = ?').get(id);
+  },
+
+  async unblockUser({ blockerId, targetUserId }) {
+    const db = getSqliteDb();
+    const existing = db
+      .prepare("SELECT * FROM connections WHERE requester_id = ? AND recipient_id = ? AND status = 'blocked'")
+      .get(blockerId, targetUserId);
+    if (!existing) throw Object.assign(new Error('Blocked user record not found.'), { status: 404 });
+    db.prepare('DELETE FROM connections WHERE id = ?').run(existing.id);
+  },
+
+  async isBlockedPair(userA, userB) {
+    const db = getSqliteDb();
+    const row = db
+      .prepare(
+        "SELECT 1 FROM connections WHERE status = 'blocked' AND ((requester_id = ? AND recipient_id = ?) OR (requester_id = ? AND recipient_id = ?)) LIMIT 1"
+      )
+      .get(userA, userB, userB, userA);
+    return Boolean(row);
   },
 
   // ---------------- Direct Messaging ----------------
@@ -438,6 +639,9 @@ export const sqliteStore = {
 
   async findOrCreateConversation({ userId, recipientId }) {
     const db = getSqliteDb();
+    if (await this.isBlockedPair(userId, recipientId)) {
+      throw Object.assign(new Error('Messaging is unavailable because a block exists between these accounts.'), { status: 403 });
+    }
     const targetUser = db
       .prepare('SELECT id, full_name, avatar_url, profession, taluka, company_name FROM profiles WHERE id = ?')
       .get(recipientId);
@@ -506,16 +710,22 @@ export const sqliteStore = {
       .get(conversationId, senderId);
     if (!isPart) throw Object.assign(new Error('You are not a participant in this conversation.'), { status: 403 });
 
+    const others = db
+      .prepare('SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?')
+      .all(conversationId, senderId);
+
+    for (const o of others) {
+      if (await this.isBlockedPair(senderId, o.user_id)) {
+        throw Object.assign(new Error('Messaging is blocked with this recipient.'), { status: 403 });
+      }
+    }
+
     const id = uid();
     const now = nowIso();
     db.prepare(
       'INSERT INTO messages (id, conversation_id, sender_id, content, is_read, created_at) VALUES (?, ?, ?, ?, 0, ?)'
     ).run(id, conversationId, senderId, content, now);
     db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(now, conversationId);
-
-    const others = db
-      .prepare('SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?')
-      .all(conversationId, senderId);
 
     for (const o of others) {
       db.prepare(
@@ -527,7 +737,7 @@ export const sqliteStore = {
         'message_received',
         `New message from ${senderName || 'Member'}`,
         content.slice(0, 80),
-        `/messages.html?with=${senderId}`,
+        `/messages?with=${senderId}`,
         now
       );
     }
@@ -670,7 +880,7 @@ export const sqliteStore = {
       'job_update',
       'New Job Application Received',
       `${applicantName || 'A candidate'} applied for "${job.title}".`,
-      '/applications.html?tab=received',
+      '/applications?tab=received',
       now
     );
 
@@ -735,7 +945,7 @@ export const sqliteStore = {
       'job_update',
       'Application Status Updated',
       `Your application for "${job?.title || 'Job'}" is now ${status.replace('_', ' ').toUpperCase()}.`,
-      '/applications.html',
+      '/applications',
       now
     );
 

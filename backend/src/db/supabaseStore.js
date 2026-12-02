@@ -9,6 +9,22 @@ function unwrap(data, error, fallbackStatus = 400) {
   return data;
 }
 
+function sanitizeProfileForViewer(profile, viewerId, isAdmin, acceptedSet) {
+  if (!profile) return null;
+  const canSeeContact = Boolean(
+    isAdmin || profile.id === viewerId || (acceptedSet && acceptedSet.has(profile.id))
+  );
+  return {
+    ...profile,
+    profile_type: profile.profile_type || 'general',
+    profile_details:
+      profile.profile_details && typeof profile.profile_details === 'object' ? profile.profile_details : {},
+    email: canSeeContact ? profile.email : null,
+    phone_number: canSeeContact ? profile.phone_number : null,
+    is_contact_visible: canSeeContact
+  };
+}
+
 export function createSupabaseStore(req) {
   const db = getDbClient(req);
 
@@ -65,7 +81,57 @@ export function createSupabaseStore(req) {
       return unwrap(data, error);
     },
 
-    async listProfiles({ q, taluka, category, profession, excludeUserId, limit = 50 }) {
+    async getConnectionSetsForUser(userId) {
+      const { data: rows, error } = await db
+        .from('connections')
+        .select('*')
+        .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`);
+      unwrap(rows, error);
+
+      const acceptedSet = new Set();
+      const blockedSet = new Set();
+      const connectionByOther = new Map();
+
+      for (const c of rows || []) {
+        const otherId = c.requester_id === userId ? c.recipient_id : c.requester_id;
+        connectionByOther.set(otherId, c);
+        if (c.status === 'accepted') acceptedSet.add(otherId);
+        if (c.status === 'blocked') blockedSet.add(otherId);
+      }
+
+      return { acceptedSet, blockedSet, connectionByOther };
+    },
+
+    async getProfileForViewer({ targetId, viewerId, isAdmin = false }) {
+      const profile = await this.getProfileById(targetId);
+      if (!profile) return null;
+
+      const { data: conn, error } = await db
+        .from('connections')
+        .select('*')
+        .or(
+          `and(requester_id.eq.${viewerId},recipient_id.eq.${targetId}),and(requester_id.eq.${targetId},recipient_id.eq.${viewerId})`
+        )
+        .maybeSingle();
+      unwrap(conn, error);
+
+      const isBlocked = conn?.status === 'blocked';
+      const isBlockedByMe = isBlocked && conn.requester_id === viewerId;
+      const isBlockedMe = isBlocked && conn.requester_id === targetId;
+
+      if (isBlockedMe && !isAdmin) {
+        return null;
+      }
+
+      const acceptedSet = new Set(conn?.status === 'accepted' ? [targetId] : []);
+      return {
+        profile: sanitizeProfileForViewer(profile, viewerId, isAdmin, acceptedSet),
+        connection: conn || null,
+        isBlockedByMe
+      };
+    },
+
+    async listProfiles({ q, taluka, category, profession, profileType, excludeUserId, viewerId, isAdmin = false, limit = 100 }) {
       let query = db
         .from('profiles')
         .select('*')
@@ -77,9 +143,33 @@ export function createSupabaseStore(req) {
       if (taluka) query = query.eq('taluka', taluka);
       if (category) query = query.eq('business_category', category);
       if (profession) query = query.eq('profession', profession);
+      if (profileType) query = query.eq('profile_type', profileType);
 
       const { data, error } = await query;
       let profiles = unwrap(data, error) || [];
+
+      if (viewerId) {
+        const { acceptedSet, blockedSet, connectionByOther } = await this.getConnectionSetsForUser(viewerId);
+        profiles = profiles
+          .filter((m) => !blockedSet.has(m.id))
+          .map((m) => {
+            const conn = connectionByOther.get(m.id) || null;
+            let relationship = 'none';
+            if (conn) {
+              if (conn.status === 'accepted') relationship = 'accepted';
+              else if (conn.status === 'pending') {
+                relationship = conn.requester_id === viewerId ? 'pending_sent' : 'pending_received';
+              } else {
+                relationship = conn.status;
+              }
+            }
+            return {
+              ...sanitizeProfileForViewer(m, viewerId, isAdmin, acceptedSet),
+              connection: conn,
+              relationship_status: relationship
+            };
+          });
+      }
 
       if (q && q.trim()) {
         const search = q.toLowerCase().trim();
@@ -87,9 +177,13 @@ export function createSupabaseStore(req) {
           (m) =>
             m.full_name?.toLowerCase().includes(search) ||
             m.company_name?.toLowerCase().includes(search) ||
+            m.profession?.toLowerCase().includes(search) ||
             m.services_offered?.toLowerCase().includes(search) ||
             m.business_description?.toLowerCase().includes(search) ||
-            m.native_village?.toLowerCase().includes(search)
+            m.business_category?.toLowerCase().includes(search) ||
+            m.native_village?.toLowerCase().includes(search) ||
+            m.taluka?.toLowerCase().includes(search) ||
+            m.current_city?.toLowerCase().includes(search)
         );
       }
 
@@ -226,13 +320,24 @@ export function createSupabaseStore(req) {
     },
 
     // ---------------- Connections ----------------
-    async listConnections(userId) {
+    async listConnections(userId, isAdmin = false) {
       const { data, error } = await db
         .from('connections')
         .select('*, requester:profiles!requester_id(*), recipient:profiles!recipient_id(*)')
         .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`)
         .order('created_at', { ascending: false });
-      return unwrap(data, error) || [];
+      const rows = unwrap(data, error) || [];
+      const acceptedSet = new Set();
+      for (const c of rows) {
+        if (c.status === 'accepted') {
+          acceptedSet.add(c.requester_id === userId ? c.recipient_id : c.requester_id);
+        }
+      }
+      return rows.map((c) => ({
+        ...c,
+        requester: sanitizeProfileForViewer(c.requester, userId, isAdmin, acceptedSet),
+        recipient: sanitizeProfileForViewer(c.recipient, userId, isAdmin, acceptedSet)
+      }));
     },
 
     async createConnection({ requesterId, recipientId, senderName }) {
@@ -244,7 +349,12 @@ export function createSupabaseStore(req) {
         )
         .maybeSingle();
 
-      if (existing) return existing;
+      if (existing) {
+        if (existing.status === 'blocked') {
+          throw Object.assign(new Error('Cannot connect with a blocked user.'), { status: 403 });
+        }
+        return existing;
+      }
 
       const { data, error } = await db
         .from('connections')
@@ -259,7 +369,7 @@ export function createSupabaseStore(req) {
         type: 'connection_request',
         title: 'New Connection Request',
         message: `${senderName || 'A member'} sent you a networking connection request.`,
-        link_url: '/connections.html'
+        link_url: '/network'
       });
 
       return data;
@@ -271,6 +381,13 @@ export function createSupabaseStore(req) {
       if (existing.requester_id !== userId && existing.recipient_id !== userId) {
         throw Object.assign(new Error('Forbidden.'), { status: 403 });
       }
+      if (existing.status === 'blocked') {
+        throw Object.assign(new Error('Blocked connection must be unblocked first.'), { status: 403 });
+      }
+      if (status === 'blocked') {
+        const otherId = existing.requester_id === userId ? existing.recipient_id : existing.requester_id;
+        return this.blockUser({ blockerId: userId, targetUserId: otherId });
+      }
 
       const { data, error } = await db.from('connections').update({ status }).eq('id', connId).select().single();
       unwrap(data, error);
@@ -281,8 +398,8 @@ export function createSupabaseStore(req) {
           actor_id: userId,
           type: 'connection_accepted',
           title: 'Connection Request Accepted',
-          message: `${actorName || 'A member'} accepted your connection request. You can now chat directly!`,
-          link_url: `/messages.html?with=${userId}`
+          message: `${actorName || 'A member'} accepted your connection request. You can now chat and view contact details!`,
+          link_url: `/messages?with=${userId}`
         });
       }
 
@@ -295,8 +412,79 @@ export function createSupabaseStore(req) {
       if (existing.requester_id !== userId && existing.recipient_id !== userId) {
         throw Object.assign(new Error('Forbidden.'), { status: 403 });
       }
+      if (existing.status === 'blocked' && existing.requester_id !== userId) {
+        throw Object.assign(new Error('Only the user who placed a block can remove it.'), { status: 403 });
+      }
       const { error } = await db.from('connections').delete().eq('id', connId);
       unwrap(true, error);
+    },
+
+    async listBlockedUsers(userId) {
+      const { data, error } = await db
+        .from('connections')
+        .select('id, updated_at, created_at, user:profiles!recipient_id(*)')
+        .eq('requester_id', userId)
+        .eq('status', 'blocked')
+        .order('updated_at', { ascending: false });
+      const rows = unwrap(data, error) || [];
+      const emptySet = new Set();
+      return rows
+        .filter((r) => Boolean(r.user))
+        .map((r) => ({
+          id: r.id,
+          blocked_at: r.updated_at || r.created_at,
+          user: sanitizeProfileForViewer(r.user, userId, false, emptySet)
+        }));
+    },
+
+    async blockUser({ blockerId, targetUserId }) {
+      const { data: existing } = await db
+        .from('connections')
+        .select('*')
+        .or(
+          `and(requester_id.eq.${blockerId},recipient_id.eq.${targetUserId}),and(requester_id.eq.${targetUserId},recipient_id.eq.${blockerId})`
+        )
+        .maybeSingle();
+
+      if (existing) {
+        if (existing.status === 'blocked' && existing.requester_id === targetUserId) {
+          throw Object.assign(new Error('Action not permitted on this connection.'), { status: 403 });
+        }
+        // Delete existing row and insert fresh so RLS with requester_id = blockerId stays clean
+        await db.from('connections').delete().eq('id', existing.id);
+      }
+
+      const { data, error } = await db
+        .from('connections')
+        .insert({ requester_id: blockerId, recipient_id: targetUserId, status: 'blocked' })
+        .select()
+        .single();
+      return unwrap(data, error);
+    },
+
+    async unblockUser({ blockerId, targetUserId }) {
+      const { data: existing } = await db
+        .from('connections')
+        .select('id')
+        .eq('requester_id', blockerId)
+        .eq('recipient_id', targetUserId)
+        .eq('status', 'blocked')
+        .maybeSingle();
+      if (!existing) throw Object.assign(new Error('Blocked user record not found.'), { status: 404 });
+      const { error } = await db.from('connections').delete().eq('id', existing.id);
+      unwrap(true, error);
+    },
+
+    async isBlockedPair(userA, userB) {
+      const { data } = await db
+        .from('connections')
+        .select('id')
+        .eq('status', 'blocked')
+        .or(
+          `and(requester_id.eq.${userA},recipient_id.eq.${userB}),and(requester_id.eq.${userB},recipient_id.eq.${userA})`
+        )
+        .maybeSingle();
+      return Boolean(data);
     },
 
     // ---------------- Direct Messaging ----------------
@@ -342,6 +530,9 @@ export function createSupabaseStore(req) {
     },
 
     async findOrCreateConversation({ userId, recipientId }) {
+      if (await this.isBlockedPair(userId, recipientId)) {
+        throw Object.assign(new Error('Messaging is unavailable because a block exists between these accounts.'), { status: 403 });
+      }
       const { data: targetUser, error: targetErr } = await db
         .from('profiles')
         .select('id, full_name, avatar_url, profession, taluka, company_name')
@@ -411,6 +602,18 @@ export function createSupabaseStore(req) {
         .maybeSingle();
       if (!isPart) throw Object.assign(new Error('You are not a participant in this conversation.'), { status: 403 });
 
+      const { data: others } = await db
+        .from('conversation_participants')
+        .select('user_id')
+        .eq('conversation_id', conversationId)
+        .neq('user_id', senderId);
+
+      for (const other of others || []) {
+        if (await this.isBlockedPair(senderId, other.user_id)) {
+          throw Object.assign(new Error('Messaging is blocked with this recipient.'), { status: 403 });
+        }
+      }
+
       const { data: msg, error } = await db
         .from('messages')
         .insert({ conversation_id: conversationId, sender_id: senderId, content })
@@ -420,12 +623,6 @@ export function createSupabaseStore(req) {
 
       await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversationId);
 
-      const { data: others } = await db
-        .from('conversation_participants')
-        .select('user_id')
-        .eq('conversation_id', conversationId)
-        .neq('user_id', senderId);
-
       for (const other of others || []) {
         await db.from('notifications').insert({
           recipient_id: other.user_id,
@@ -433,7 +630,7 @@ export function createSupabaseStore(req) {
           type: 'message_received',
           title: `New message from ${senderName || 'Member'}`,
           message: content.slice(0, 80),
-          link_url: `/messages.html?with=${senderId}`
+          link_url: `/messages?with=${senderId}`
         });
       }
 
@@ -571,7 +768,7 @@ export function createSupabaseStore(req) {
         type: 'job_update',
         title: 'New Job Application Received',
         message: `${applicantName || 'A candidate'} applied for "${job.title}".`,
-        link_url: '/applications.html?tab=received'
+        link_url: '/applications?tab=received'
       });
 
       return application;
@@ -633,7 +830,7 @@ export function createSupabaseStore(req) {
         type: 'job_update',
         title: 'Application Status Updated',
         message: `Your application for "${app.job?.title || 'Job'}" is now ${status.replace('_', ' ').toUpperCase()}.`,
-        link_url: '/applications.html'
+        link_url: '/applications'
       });
 
       return updated;

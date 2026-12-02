@@ -1,0 +1,423 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Flag, Heart, Image as ImageIcon, MessageCircle, Send, Trash2 } from 'lucide-react';
+import AppLayout from '../components/AppLayout';
+import Modal from '../components/Modal';
+import { api } from '../config/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { POST_CATEGORIES } from '../config/constants';
+import { getAvatarSrc, timeAgo } from '../utils/format';
+
+export default function FeedPage() {
+  const { user, profile, isAdmin } = useAuth();
+  const { showToast } = useToast();
+
+  const [posts, setPosts] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [loading, setLoading] = useState(true);
+
+  const [content, setContent] = useState('');
+  const [category, setCategory] = useState('General');
+  const [mediaFile, setMediaFile] = useState(null);
+  const [posting, setPosting] = useState(false);
+
+  const [openComments, setOpenComments] = useState({});
+  const [commentsByPost, setCommentsByPost] = useState({});
+  const [commentInputs, setCommentInputs] = useState({});
+
+  const [reportTargetId, setReportTargetId] = useState(null);
+  const [reportReason, setReportReason] = useState('Spam or misleading content');
+  const [reportDetails, setReportDetails] = useState('');
+
+  const loadPosts = useCallback(async () => {
+    setLoading(true);
+    try {
+      const q = categoryFilter !== 'All' ? `?category=${encodeURIComponent(categoryFilter)}` : '';
+      const res = await api.get(`/posts${q}`);
+      setPosts(res.posts || []);
+    } catch (err) {
+      showToast(err.message || 'Unable to load posts.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [categoryFilter, showToast]);
+
+  useEffect(() => {
+    loadPosts();
+  }, [loadPosts]);
+
+  const handleCreatePost = async (e) => {
+    e.preventDefault();
+    if (!content.trim()) return;
+    setPosting(true);
+    try {
+      let mediaUrl = null;
+      let storagePath = null;
+
+      if (mediaFile) {
+        const fd = new FormData();
+        fd.append('file', mediaFile);
+        const uploadRes = await api.upload('/uploads/post-media', fd);
+        mediaUrl = uploadRes.url;
+        storagePath = uploadRes.storagePath;
+      }
+
+      await api.post('/posts', { content: content.trim(), category, mediaUrl, storagePath });
+      setContent('');
+      setMediaFile(null);
+      showToast('Post published to the community feed!', 'success');
+      loadPosts();
+    } catch (err) {
+      showToast(err.message || 'Failed to publish post.', 'error');
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const handleToggleLike = async (postId) => {
+    try {
+      const res = await api.post(`/posts/${postId}/like`);
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, is_liked: res.liked, likes_count: res.likes_count } : p))
+      );
+    } catch (err) {
+      showToast(err.message || 'Unable to update like.', 'error');
+    }
+  };
+
+  const toggleCommentsSection = async (postId) => {
+    const nextOpen = !openComments[postId];
+    setOpenComments((prev) => ({ ...prev, [postId]: nextOpen }));
+    if (nextOpen && !commentsByPost[postId]) {
+      try {
+        const res = await api.get(`/posts/${postId}/comments`);
+        setCommentsByPost((prev) => ({ ...prev, [postId]: res.comments || [] }));
+      } catch {
+        // silent
+      }
+    }
+  };
+
+  const handleAddComment = async (postId) => {
+    const text = (commentInputs[postId] || '').trim();
+    if (!text) return;
+    try {
+      const res = await api.post(`/posts/${postId}/comments`, { content: text });
+      setCommentsByPost((prev) => ({
+        ...prev,
+        [postId]: [...(prev[postId] || []), res.comment]
+      }));
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, comments_count: res.comments_count } : p))
+      );
+      setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
+    } catch (err) {
+      showToast(err.message || 'Could not post comment.', 'error');
+    }
+  };
+
+  const handleDeletePost = async (postId) => {
+    if (!window.confirm('Delete this post permanently?')) return;
+    try {
+      await api.delete(`/posts/${postId}`);
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+      showToast('Post deleted.', 'info');
+    } catch (err) {
+      showToast(err.message || 'Could not delete post.', 'error');
+    }
+  };
+
+  const handleSubmitReport = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/reports', {
+        targetType: 'post',
+        targetId: reportTargetId,
+        reason: reportReason,
+        details: reportDetails.trim()
+      });
+      setReportTargetId(null);
+      setReportDetails('');
+      showToast('Report submitted for review.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not submit report.', 'error');
+    }
+  };
+
+  return (
+    <AppLayout title="Community Feed">
+      <div style={{ maxWidth: 780, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {/* Composer */}
+        <form onSubmit={handleCreatePost} className="card">
+          <div className="card-body">
+            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+              <img
+                src={getAvatarSrc(profile?.avatar_url)}
+                alt={profile?.full_name}
+                className="avatar"
+                style={{ width: 44, height: 44 }}
+              />
+              <div style={{ flex: 1 }}>
+                <textarea
+                  className="form-control"
+                  rows={3}
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  placeholder="Share updates, milestones, regional news, or opportunities with Dharashiv Foundation..."
+                />
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                    marginTop: 10
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <select
+                      className="form-control"
+                      style={{ width: 'auto', padding: '6px 10px' }}
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                    >
+                      {POST_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                      <ImageIcon size={15} />
+                      <span>{mediaFile ? mediaFile.name.slice(0, 18) : 'Attach Image'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => setMediaFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                  </div>
+                  <button type="submit" disabled={posting || !content.trim()} className="btn btn-primary btn-sm">
+                    <Send size={14} /> {posting ? 'Publishing...' : 'Post Update'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </form>
+
+        {/* Category Filter Chips */}
+        <div className="chip-grid">
+          {['All', ...POST_CATEGORIES].map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={`chip-btn ${categoryFilter === c ? 'active' : ''}`}
+              onClick={() => setCategoryFilter(c)}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+
+        {/* Feed Stream */}
+        {loading ? (
+          <div className="card">
+            <div className="empty-state">
+              <div className="spinner" />
+            </div>
+          </div>
+        ) : posts.length === 0 ? (
+          <div className="card">
+            <div className="empty-state">
+              <h3>No posts in this category yet</h3>
+              <p>Start the conversation by sharing the first community update above.</p>
+            </div>
+          </div>
+        ) : (
+          posts.map((post) => {
+            const canDelete = post.author_id === user?.id || isAdmin;
+            const comments = commentsByPost[post.id] || [];
+            const isCommentsOpen = Boolean(openComments[post.id]);
+
+            return (
+              <article key={post.id} className="card">
+                <div className="card-body">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                      <Link to={`/profile/${post.author?.id}`}>
+                        <img
+                          src={getAvatarSrc(post.author?.avatar_url)}
+                          alt={post.author?.full_name}
+                          className="avatar"
+                          style={{ width: 44, height: 44 }}
+                        />
+                      </Link>
+                      <div>
+                        <Link to={`/profile/${post.author?.id}`} style={{ fontWeight: 700, fontSize: 15 }}>
+                          {post.author?.full_name || 'Member'}
+                        </Link>
+                        <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }}>
+                          {[post.author?.profession, post.author?.taluka, timeAgo(post.created_at)]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className="badge badge-orange">{post.category}</span>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ color: 'var(--color-error)' }}
+                          onClick={() => handleDeletePost(post.id)}
+                          aria-label="Delete post"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                      {!canDelete && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setReportTargetId(post.id)}
+                          aria-label="Report post"
+                        >
+                          <Flag size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <p style={{ margin: '14px 0', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{post.content}</p>
+
+                  {post.media_url && (
+                    <img
+                      src={post.media_url}
+                      alt="Post attachment"
+                      style={{
+                        borderRadius: 12,
+                        maxHeight: 420,
+                        width: '100%',
+                        objectFit: 'cover',
+                        marginBottom: 14
+                      }}
+                    />
+                  )}
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                      paddingTop: 10,
+                      borderTop: '1px solid var(--color-border-light)'
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${post.is_liked ? 'btn-primary' : 'btn-ghost'}`}
+                      onClick={() => handleToggleLike(post.id)}
+                    >
+                      <Heart size={15} /> {post.likes_count || 0} Likes
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => toggleCommentsSection(post.id)}
+                    >
+                      <MessageCircle size={15} /> {post.comments_count || 0} Comments
+                    </button>
+                  </div>
+
+                  {isCommentsOpen && (
+                    <div
+                      style={{
+                        marginTop: 14,
+                        paddingTop: 12,
+                        borderTop: '1px solid var(--color-border-light)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10
+                      }}
+                    >
+                      {comments.map((c) => (
+                        <div
+                          key={c.id}
+                          style={{
+                            padding: '8px 12px',
+                            borderRadius: 10,
+                            background: 'var(--color-surface-hover)',
+                            fontSize: 13.5
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, fontSize: 13 }}>{c.author?.full_name || 'Member'}</div>
+                          <div>{c.content}</div>
+                        </div>
+                      ))}
+
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Write a comment..."
+                          value={commentInputs[post.id] || ''}
+                          onChange={(e) => setCommentInputs((prev) => ({ ...prev, [post.id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddComment(post.id);
+                            }
+                          }}
+                        />
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => handleAddComment(post.id)}>
+                          Reply
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      <Modal isOpen={Boolean(reportTargetId)} onClose={() => setReportTargetId(null)} title="Report Post">
+        <form onSubmit={handleSubmitReport}>
+          <div className="form-group">
+            <label className="form-label">Reason</label>
+            <select className="form-control" value={reportReason} onChange={(e) => setReportReason(e.target.value)}>
+              <option value="Spam or misleading content">Spam or misleading content</option>
+              <option value="Harassment or abusive behavior">Harassment or abusive behavior</option>
+              <option value="Inappropriate content">Inappropriate content</option>
+              <option value="Fraud or scam">Fraud or scam</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Additional Details</label>
+            <textarea
+              className="form-control"
+              value={reportDetails}
+              onChange={(e) => setReportDetails(e.target.value)}
+              placeholder="Optional context for moderators..."
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setReportTargetId(null)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-danger">
+              Submit Report
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </AppLayout>
+  );
+}

@@ -1,0 +1,543 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Check, Plus, Trash2, X } from 'lucide-react';
+import AppLayout from '../components/AppLayout';
+import ProfileTypeBadge from '../components/ProfileTypeBadge';
+import { api } from '../config/api';
+import { useToast } from '../context/ToastContext';
+import { DEFAULT_CATEGORIES, TALUKAS } from '../config/constants';
+import { formatDateTime } from '../utils/format';
+
+export default function AdminPage({ section = 'overview' }) {
+  const { showToast } = useToast();
+  const [loading, setLoading] = useState(true);
+
+  const [stats, setStats] = useState({});
+  const [members, setMembers] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [jobs, setJobs] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [settings, setSettings] = useState([]);
+
+  const [memberSearch, setMemberSearch] = useState('');
+  const [eventForm, setEventForm] = useState({
+    title: '',
+    description: '',
+    event_date: '',
+    venue: '',
+    taluka: TALUKAS[0],
+    category: DEFAULT_CATEGORIES[0],
+    capacity: 150
+  });
+  const [annForm, setAnnForm] = useState({ title: '', content: '', priority: 'normal' });
+  const [guidelinesText, setGuidelinesText] = useState('');
+
+  const loadSection = useCallback(async () => {
+    setLoading(true);
+    try {
+      if (section === 'overview') {
+        const res = await api.get('/admin/stats');
+        setStats(res);
+      } else if (section === 'members') {
+        const res = await api.get(`/admin/members?q=${encodeURIComponent(memberSearch)}`);
+        setMembers(res.members || []);
+      } else if (section === 'moderation') {
+        const res = await api.get('/admin/reports?status=pending');
+        setReports(res.reports || []);
+      } else if (section === 'jobs') {
+        const res = await api.get('/jobs?limit=100');
+        setJobs(res.jobs || []);
+      } else if (section === 'events') {
+        const res = await api.get('/events?limit=100');
+        setEvents(res.events || []);
+      } else if (section === 'announcements') {
+        const res = await api.get('/announcements?includeAll=true&limit=100');
+        setAnnouncements(res.announcements || []);
+      } else if (section === 'categories') {
+        const res = await api.get('/admin/categories');
+        setCategories(res.categories || []);
+      } else if (section === 'settings') {
+        const res = await api.get('/admin/settings');
+        const list = res.settings || [];
+        setSettings(list);
+        const cg = list.find((s) => s.key === 'community_guidelines');
+        if (cg) {
+          const val = typeof cg.value === 'string' ? cg.value : JSON.stringify(cg.value, null, 2);
+          setGuidelinesText(val);
+        }
+      }
+    } catch (err) {
+      showToast(err.message || 'Unable to load admin data.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [section, memberSearch, showToast]);
+
+  useEffect(() => {
+    loadSection();
+  }, [loadSection]);
+
+  const toggleMemberStatus = async (m) => {
+    try {
+      await api.patch(`/admin/members/${m.id}/status`, { is_active: !m.is_active });
+      showToast(`Updated status for ${m.full_name}.`, 'success');
+      loadSection();
+    } catch (err) {
+      showToast(err.message || 'Failed to update member status.', 'error');
+    }
+  };
+
+  const handleReportAction = async (id, action) => {
+    try {
+      await api.post(`/admin/reports/${id}/${action}`);
+      showToast(`Report ${action}d.`, 'success');
+      loadSection();
+    } catch (err) {
+      showToast(err.message || 'Action failed.', 'error');
+    }
+  };
+
+  const handleCreateEvent = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/events', eventForm);
+      setEventForm({
+        title: '',
+        description: '',
+        event_date: '',
+        venue: '',
+        taluka: TALUKAS[0],
+        category: DEFAULT_CATEGORIES[0],
+        capacity: 150
+      });
+      showToast('Event created!', 'success');
+      loadSection();
+    } catch (err) {
+      showToast(err.message || 'Could not create event.', 'error');
+    }
+  };
+
+  const handleCreateAnn = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/announcements', annForm);
+      setAnnForm({ title: '', content: '', priority: 'normal' });
+      showToast('Announcement published!', 'success');
+      loadSection();
+    } catch (err) {
+      showToast(err.message || 'Could not publish announcement.', 'error');
+    }
+  };
+
+  const handleSaveSetting = async (e) => {
+    e.preventDefault();
+    try {
+      let parsed = guidelinesText;
+      try {
+        parsed = JSON.parse(guidelinesText);
+      } catch {
+        // store string or wrapped object
+      }
+      await api.put('/admin/settings', {
+        key: 'community_guidelines',
+        value: parsed,
+        description: 'Community standards for posting and networking.'
+      });
+      showToast('Portal guidelines saved!', 'success');
+      loadSection();
+    } catch (err) {
+      showToast(err.message || 'Could not save settings.', 'error');
+    }
+  };
+
+  const titles = {
+    overview: 'Admin Overview',
+    members: 'Manage Members',
+    moderation: 'Moderation Queue',
+    jobs: 'Manage Jobs',
+    events: 'Manage Events',
+    announcements: 'Manage Notices',
+    categories: 'Industry Categories',
+    settings: 'Portal Settings'
+  };
+
+  return (
+    <AppLayout title={titles[section] || 'Admin Portal'}>
+      {loading ? (
+        <div className="card">
+          <div className="empty-state">
+            <div className="spinner" />
+          </div>
+        </div>
+      ) : (
+        <>
+          {section === 'overview' && (
+            <div className="grid-4">
+              <div className="card">
+                <div className="card-body">
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Total Members</div>
+                  <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>{stats.membersCount ?? 0}</div>
+                </div>
+              </div>
+              <div className="card">
+                <div className="card-body">
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Community Posts</div>
+                  <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>{stats.postsCount ?? 0}</div>
+                </div>
+              </div>
+              <div className="card">
+                <div className="card-body">
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Active Jobs</div>
+                  <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>{stats.jobsCount ?? 0}</div>
+                </div>
+              </div>
+              <div className="card">
+                <div className="card-body">
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Pending Reports</div>
+                  <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6, color: 'var(--color-error)' }}>
+                    {stats.pendingReportsCount ?? 0}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {section === 'members' && (
+            <div className="card">
+              <div className="card-body">
+                <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+                  <input
+                    type="text"
+                    className="form-control"
+                    style={{ maxWidth: 340 }}
+                    placeholder="Filter members by name or email..."
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                  />
+                </div>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Member</th>
+                        <th>Type</th>
+                        <th>Taluka</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {members.map((m) => (
+                        <tr key={m.id}>
+                          <td>
+                            <Link to={`/profile/${m.id}`} style={{ fontWeight: 700 }}>
+                              {m.full_name}
+                            </Link>
+                            <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{m.email}</div>
+                          </td>
+                          <td>
+                            <ProfileTypeBadge profileType={m.profile_type} />
+                          </td>
+                          <td>{m.taluka || '—'}</td>
+                          <td style={{ textTransform: 'capitalize' }}>{m.role}</td>
+                          <td>
+                            <span className={`badge ${m.is_active ? 'badge-success' : 'badge-error'}`}>
+                              {m.is_active ? 'Active' : 'Suspended'}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-secondary'}`}
+                              onClick={() => toggleMemberStatus(m)}
+                            >
+                              {m.is_active ? 'Suspend' : 'Activate'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {section === 'moderation' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {reports.length === 0 ? (
+                <div className="card">
+                  <div className="empty-state">
+                    <h3>No pending reports</h3>
+                    <p>Community content moderation queue is clear.</p>
+                  </div>
+                </div>
+              ) : (
+                reports.map((r) => (
+                  <div key={r.id} className="card">
+                    <div className="card-body" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
+                      <div>
+                        <span className="badge badge-warning">{r.target_type}</span>
+                        <h4 style={{ margin: '8px 0 4px' }}>{r.reason}</h4>
+                        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-text-secondary)' }}>{r.details || 'No details'}</p>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => handleReportAction(r.id, 'resolve')}>
+                          <Check size={14} /> Resolve
+                        </button>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleReportAction(r.id, 'dismiss')}>
+                          <X size={14} /> Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {section === 'jobs' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {jobs.map((j) => (
+                <div key={j.id} className="card">
+                  <div className="card-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                    <div>
+                      <div style={{ fontWeight: 700 }}>{j.title}</div>
+                      <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                        {j.company_name} • {j.location}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={async () => {
+                        await api.delete(`/jobs/${j.id}`);
+                        showToast('Job deleted.', 'info');
+                        loadSection();
+                      }}
+                    >
+                      <Trash2 size={14} /> Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {section === 'events' && (
+            <div className="grid-2">
+              <form onSubmit={handleCreateEvent} className="card">
+                <div className="card-body">
+                  <h3 style={{ margin: '0 0 14px', fontSize: 17 }}>Create Event</h3>
+                  <div className="form-group">
+                    <label className="form-label">Event Title *</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      required
+                      value={eventForm.title}
+                      onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Date &amp; Time *</label>
+                    <input
+                      type="datetime-local"
+                      className="form-control"
+                      required
+                      value={eventForm.event_date}
+                      onChange={(e) => setEventForm({ ...eventForm, event_date: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Venue *</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      required
+                      value={eventForm.venue}
+                      onChange={(e) => setEventForm({ ...eventForm, venue: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Taluka *</label>
+                    <select
+                      className="form-control"
+                      value={eventForm.taluka}
+                      onChange={(e) => setEventForm({ ...eventForm, taluka: e.target.value })}
+                    >
+                      {TALUKAS.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Description *</label>
+                    <textarea
+                      className="form-control"
+                      required
+                      value={eventForm.description}
+                      onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary">
+                    <Plus size={15} /> Create Event
+                  </button>
+                </div>
+              </form>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {events.map((ev) => (
+                  <div key={ev.id} className="card">
+                    <div className="card-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                      <div>
+                        <div style={{ fontWeight: 700 }}>{ev.title}</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
+                          {formatDateTime(ev.event_date)} • {ev.venue}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={async () => {
+                          await api.delete(`/events/${ev.id}`);
+                          showToast('Event deleted.', 'info');
+                          loadSection();
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {section === 'announcements' && (
+            <div className="grid-2">
+              <form onSubmit={handleCreateAnn} className="card">
+                <div className="card-body">
+                  <h3 style={{ margin: '0 0 14px', fontSize: 17 }}>Publish Announcement</h3>
+                  <div className="form-group">
+                    <label className="form-label">Title *</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      required
+                      value={annForm.title}
+                      onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Priority</label>
+                    <select
+                      className="form-control"
+                      value={annForm.priority}
+                      onChange={(e) => setAnnForm({ ...annForm, priority: e.target.value })}
+                    >
+                      <option value="normal">Normal</option>
+                      <option value="high">High</option>
+                      <option value="urgent">Urgent</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Content *</label>
+                    <textarea
+                      className="form-control"
+                      required
+                      value={annForm.content}
+                      onChange={(e) => setAnnForm({ ...annForm, content: e.target.value })}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary">
+                    Publish Notice
+                  </button>
+                </div>
+              </form>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {announcements.map((a) => (
+                  <div key={a.id} className="card">
+                    <div className="card-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                      <div>
+                        <div style={{ fontWeight: 700 }}>{a.title}</div>
+                        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 4 }}>{a.content}</div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {!a.is_official && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={async () => {
+                              await api.patch(`/announcements/${a.id}/approve`);
+                              showToast('Approved!', 'success');
+                              loadSection();
+                            }}
+                          >
+                            Approve
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={async () => {
+                            await api.delete(`/announcements/${a.id}`);
+                            showToast('Deleted.', 'info');
+                            loadSection();
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {section === 'categories' && (
+            <div className="grid-2">
+              {categories.map((cat) => (
+                <div key={cat.id || cat.slug} className="card">
+                  <div className="card-body">
+                    <div style={{ fontWeight: 700, fontSize: 15.5 }}>{cat.name}</div>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 4 }}>
+                      {cat.description}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {section === 'settings' && (
+            <form onSubmit={handleSaveSetting} className="card" style={{ maxWidth: 680 }}>
+              <div className="card-body">
+                <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>Community Guidelines Configuration</h3>
+                <div className="form-group">
+                  <label className="form-label">Policy Payload ({settings.length} setting entries)</label>
+                  <textarea
+                    className="form-control"
+                    rows={7}
+                    value={guidelinesText}
+                    onChange={(e) => setGuidelinesText(e.target.value)}
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary">
+                  Save Portal Settings
+                </button>
+              </div>
+            </form>
+          )}
+        </>
+      )}
+    </AppLayout>
+  );
+}
