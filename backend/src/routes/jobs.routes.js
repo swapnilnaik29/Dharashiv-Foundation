@@ -83,9 +83,11 @@ router.post(
   writeRateLimiter,
   asyncHandler(async (req, res) => {
     const store = getStore(req);
-    const { resume_storage_path, resume_filename, cover_letter } = req.body;
+    const resumeStoragePath = req.body.resume_storage_path || req.body.resumeStoragePath;
+    const resumeFilename = req.body.resume_filename || req.body.resumeFilename;
+    const coverLetter = req.body.cover_letter ?? req.body.coverLetter ?? '';
 
-    if (!resume_storage_path || !resume_filename) {
+    if (!resumeStoragePath || !resumeFilename) {
       return res.status(400).json({ error: 'Resume file upload is required.' });
     }
 
@@ -93,9 +95,9 @@ router.post(
       jobId: req.params.id,
       applicantId: req.user.id,
       applicantName: req.profile?.full_name,
-      resumeStoragePath: resume_storage_path,
-      resumeFilename: resume_filename,
-      coverLetter: cover_letter?.trim() || ''
+      resumeStoragePath,
+      resumeFilename,
+      coverLetter: String(coverLetter).trim()
     });
 
     res.status(201).json({ application });

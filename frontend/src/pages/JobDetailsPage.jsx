@@ -49,9 +49,9 @@ export default function JobDetailsPage() {
       const uploadRes = await api.upload('/storage/upload', fd);
 
       await api.post(`/jobs/${job.id}/apply`, {
-        resumeStoragePath: uploadRes.storagePath,
-        resumeFilename: uploadRes.filename || resumeFile.name,
-        coverLetter: coverLetter.trim()
+        resume_storage_path: uploadRes.storagePath,
+        resume_filename: uploadRes.filename || resumeFile.name,
+        cover_letter: coverLetter.trim()
       });
 
       showToast('Application submitted successfully!', 'success');
