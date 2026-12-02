@@ -1,20 +1,26 @@
 {
   "name": "dharashiv-foundation",
-  "version": "1.0.0",
-  "description": "Dharashiv Foundation — Regional Community & Business Networking Platform",
+  "version": "2.0.0",
+  "description": "Dharashiv Foundation — Regional Community & Business Networking Platform (Frontend + Scalable Backend)",
   "type": "module",
   "scripts": {
-    "build": "echo 'Static build ready'",
-    "dev": "node dev-server.js",
-    "serve": "node dev-server.js",
-    "test": "node --check dev-server.js"
+    "build": "echo 'Static frontend ready'",
+    "dev:frontend": "node frontend/dev-server.js",
+    "dev:backend": "node --watch backend/src/server.js",
+    "dev:backend:local": "node --watch backend/src/local-entry.js",
+    "start:backend": "node backend/src/server.js",
+    "start:backend:local": "node backend/src/local-entry.js",
+    "test": "node --check frontend/dev-server.js && node --check backend/src/server.js"
   },
   "keywords": [
     "supabase",
     "supabase-storage",
+    "express",
+    "aws-elastic-beanstalk",
+    "render",
+    "vercel",
     "community-network",
-    "dharashiv",
-    "vanilla-js"
+    "dharashiv"
   ],
   "author": "Dharashiv Foundation Team",
   "license": "MIT"

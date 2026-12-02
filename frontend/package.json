@@ -1,0 +1,12 @@
+{
+  "name": "dharashiv-foundation-frontend",
+  "version": "1.0.0",
+  "description": "Dharashiv Foundation — Static Frontend (HTML5, CSS3, ES Modules)",
+  "type": "module",
+  "scripts": {
+    "build": "node build-env.js",
+    "dev": "node dev-server.js",
+    "serve": "node dev-server.js",
+    "test": "node --check dev-server.js && node --check build-env.js"
+  }
+}

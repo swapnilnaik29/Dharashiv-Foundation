@@ -1,0 +1,120 @@
+import { Router } from 'express';
+import { getStore } from '../db/index.js';
+import { requireAuth } from '../middleware/auth.js';
+import { asyncHandler } from '../middleware/errorHandler.js';
+import { writeRateLimiter } from '../middleware/rateLimiter.js';
+
+const router = Router();
+
+router.use(requireAuth);
+
+// GET /api/v1/jobs
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    const { q, taluka, job_type, category, limit = '50' } = req.query;
+    const jobs = await store.listJobs({
+      q: typeof q === 'string' ? q : '',
+      taluka,
+      jobType: job_type,
+      category,
+      limit: Math.min(parseInt(limit, 10) || 50, 100),
+      currentUserId: req.user.id
+    });
+    res.json({ jobs });
+  })
+);
+
+// GET /api/v1/jobs/:id
+router.get(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    const job = await store.getJobById({ jobId: req.params.id, currentUserId: req.user.id });
+    if (!job) return res.status(404).json({ error: 'Job not found.' });
+    res.json({ job });
+  })
+);
+
+// POST /api/v1/jobs
+router.post(
+  '/',
+  writeRateLimiter,
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    const {
+      title,
+      company_name,
+      taluka,
+      location,
+      job_type,
+      category,
+      salary_range,
+      description,
+      requirements
+    } = req.body;
+
+    if (!title || !company_name || !taluka || !location || !job_type || !category || !description || !requirements) {
+      return res.status(400).json({ error: 'All required job fields must be provided.' });
+    }
+
+    const job = await store.createJob({
+      posterId: req.user.id,
+      jobData: {
+        title: title.trim(),
+        company_name: company_name.trim(),
+        taluka,
+        location: location.trim(),
+        job_type,
+        category,
+        salary_range: salary_range?.trim() || null,
+        description: description.trim(),
+        requirements: requirements.trim()
+      }
+    });
+    res.status(201).json({ job });
+  })
+);
+
+// POST /api/v1/jobs/:id/apply
+router.post(
+  '/:id/apply',
+  writeRateLimiter,
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    const { resume_storage_path, resume_filename, cover_letter } = req.body;
+
+    if (!resume_storage_path || !resume_filename) {
+      return res.status(400).json({ error: 'Resume file upload is required.' });
+    }
+
+    const application = await store.applyToJob({
+      jobId: req.params.id,
+      applicantId: req.user.id,
+      applicantName: req.profile?.full_name,
+      resumeStoragePath: resume_storage_path,
+      resumeFilename: resume_filename,
+      coverLetter: cover_letter?.trim() || ''
+    });
+
+    res.status(201).json({ application });
+  })
+);
+
+// DELETE /api/v1/jobs/:id
+router.delete(
+  '/:id',
+  writeRateLimiter,
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    await store.deleteJob({
+      jobId: req.params.id,
+      userId: req.user.id,
+      isAdmin: req.profile?.role === 'admin'
+    });
+    res.json({ success: true });
+  })
+);
+
+export default router;
