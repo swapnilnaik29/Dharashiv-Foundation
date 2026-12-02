@@ -25,6 +25,16 @@ function sanitizeProfileForViewer(profile, viewerId, isAdmin, acceptedSet) {
   };
 }
 
+function generateDefaultUsername(email, id) {
+  const base = String(email || 'member')
+    .split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 18) || 'member';
+  const suffix = String(id || '').replace(/-/g, '').slice(0, 6) || Math.random().toString(36).slice(2, 8);
+  return `${base}_${suffix}`;
+}
+
 export function createSupabaseStore(req) {
   const db = getDbClient(req);
 
@@ -42,6 +52,7 @@ export function createSupabaseStore(req) {
       const meta = user.user_metadata || {};
       const fullName = meta.full_name || meta.name || (user.email ? user.email.split('@')[0] : 'Member');
       const avatarUrl = meta.avatar_url || meta.picture || '';
+      const username = generateDefaultUsername(user.email, user.id);
 
       const { data, error } = await db
         .from('profiles')
@@ -49,6 +60,7 @@ export function createSupabaseStore(req) {
           {
             id: user.id,
             email: user.email,
+            username,
             full_name: fullName,
             avatar_url: avatarUrl,
             role: 'member',
@@ -64,11 +76,17 @@ export function createSupabaseStore(req) {
     },
 
     async upsertOwnProfile(user, updates, existingProfile) {
+      const resolvedUsername =
+        updates.username ||
+        existingProfile?.username ||
+        generateDefaultUsername(user.email, user.id);
+
       const payload = {
         id: user.id,
         email: user.email,
         full_name: updates.full_name || existingProfile?.full_name || user.email?.split('@')[0] || 'Member',
         ...updates,
+        username: resolvedUsername,
         updated_at: new Date().toISOString()
       };
 
@@ -78,6 +96,9 @@ export function createSupabaseStore(req) {
         .select()
         .single();
 
+      if (error && (error.code === '23505' || String(error.message || '').toLowerCase().includes('username'))) {
+        throw Object.assign(new Error('That username is already taken. Please choose another.'), { status: 409 });
+      }
       return unwrap(data, error);
     },
 
@@ -176,6 +197,7 @@ export function createSupabaseStore(req) {
         profiles = profiles.filter(
           (m) =>
             m.full_name?.toLowerCase().includes(search) ||
+            m.username?.toLowerCase().includes(search) ||
             m.company_name?.toLowerCase().includes(search) ||
             m.profession?.toLowerCase().includes(search) ||
             m.services_offered?.toLowerCase().includes(search) ||
@@ -196,7 +218,7 @@ export function createSupabaseStore(req) {
         .from('posts')
         .select(`
           *,
-          author:profiles!author_id(id, full_name, avatar_url, taluka, profession, role),
+          author:profiles!author_id(id, full_name, username, avatar_url, taluka, profession, role),
           post_media(id, media_url, storage_path)
         `)
         .order('created_at', { ascending: false })
@@ -299,7 +321,7 @@ export function createSupabaseStore(req) {
     async listComments(postId) {
       const { data, error } = await db
         .from('comments')
-        .select('*, author:profiles(id, full_name, avatar_url)')
+        .select('*, author:profiles(id, full_name, username, avatar_url)')
         .eq('post_id', postId)
         .order('created_at', { ascending: true });
       return unwrap(data, error) || [];
@@ -960,6 +982,19 @@ export function createSupabaseStore(req) {
       return { registered: true, attendees_count: count || 1 };
     },
 
+    async unregisterForEvent({ eventId, userId }) {
+      const { error } = await db
+        .from('event_registrations')
+        .delete()
+        .eq('event_id', eventId)
+        .eq('user_id', userId);
+      unwrap(true, error);
+
+      const { count } = await db.from('event_registrations').select('*', { count: 'exact', head: true }).eq('event_id', eventId);
+      await db.from('events').update({ attendees_count: count || 0 }).eq('id', eventId);
+      return { registered: false, attendees_count: count || 0 };
+    },
+
     async deleteEvent(eventId) {
       const { error } = await db.from('events').delete().eq('id', eventId);
       unwrap(true, error);
@@ -981,7 +1016,7 @@ export function createSupabaseStore(req) {
       return unwrap(data, error) || [];
     },
 
-    async createAnnouncement({ authorId, isAdmin, title, content, priority = 'normal' }) {
+    async createAnnouncement({ authorId, isAdmin, title, content, priority = 'normal', mediaUrl = null }) {
       const { data, error } = await db
         .from('announcements')
         .insert({
@@ -989,6 +1024,7 @@ export function createSupabaseStore(req) {
           title,
           content,
           priority,
+          media_url: mediaUrl,
           status: isAdmin ? 'approved' : 'pending',
           is_official: isAdmin
         })

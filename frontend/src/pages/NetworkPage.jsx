@@ -199,6 +199,9 @@ export default function NetworkPage() {
                   >
                     {member.full_name}
                   </Link>
+                  {member.username && (
+                    <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>@{member.username}</span>
+                  )}
                   <ProfileTypeBadge profileType={member.profile_type} />
                 </div>
                 {headline && (
@@ -563,15 +566,20 @@ export default function NetworkPage() {
                   </div>
 
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Taluka</label>
-                    <select className="form-control" value={taluka} onChange={(e) => setTaluka(e.target.value)}>
-                      <option value="">All Talukas</option>
+                    <label className="form-label">Taluka / Place</label>
+                    <input
+                      type="text"
+                      list="network-taluka-suggestions"
+                      className="form-control"
+                      placeholder="Any taluka or place..."
+                      value={taluka}
+                      onChange={(e) => setTaluka(e.target.value)}
+                    />
+                    <datalist id="network-taluka-suggestions">
                       {TALUKAS.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
+                        <option key={t} value={t} />
                       ))}
-                    </select>
+                    </datalist>
                   </div>
 
                   <div className="form-group" style={{ marginBottom: 0 }}>

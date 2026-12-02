@@ -29,7 +29,7 @@ router.post(
   writeRateLimiter,
   asyncHandler(async (req, res) => {
     const store = getStore(req);
-    const { title, description, event_date, venue, taluka, category, capacity, event_cost } = req.body;
+    const { title, description, event_date, venue, taluka, category, capacity, event_cost, banner_url } = req.body;
 
     if (!title || !description || !event_date || !venue || !taluka || !category) {
       return res.status(400).json({ error: 'Missing required event details.' });
@@ -43,10 +43,11 @@ router.post(
         description: description.trim(),
         event_date,
         venue: venue.trim(),
-        taluka,
+        taluka: String(taluka).trim(),
         category,
         capacity: Number.isFinite(parsedCapacity) && parsedCapacity > 0 ? parsedCapacity : 100,
-        event_cost: event_cost ? String(event_cost).trim() : 'Free'
+        event_cost: event_cost ? String(event_cost).trim() : 'Free',
+        banner_url: banner_url ? String(banner_url).trim() : null
       }
     });
     res.status(201).json({ event });
@@ -61,6 +62,17 @@ router.post(
     const store = getStore(req);
     const result = await store.registerForEvent({ eventId: req.params.id, userId: req.user.id });
     res.status(result.alreadyRegistered ? 200 : 201).json(result);
+  })
+);
+
+// DELETE /api/v1/events/:id/register
+router.delete(
+  '/:id/register',
+  writeRateLimiter,
+  asyncHandler(async (req, res) => {
+    const store = getStore(req);
+    const result = await store.unregisterForEvent({ eventId: req.params.id, userId: req.user.id });
+    res.json(result);
   })
 );
 

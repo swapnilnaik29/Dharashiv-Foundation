@@ -82,6 +82,16 @@ function normalizeMsg(row) {
   };
 }
 
+function generateDefaultUsername(email, id) {
+  const base = String(email || 'member')
+    .split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 18) || 'member';
+  const suffix = String(id || '').replace(/-/g, '').slice(0, 6) || Math.random().toString(36).slice(2, 8);
+  return `${base}_${suffix}`;
+}
+
 export const sqliteStore = {
   // ---------------- Profiles ----------------
   async getProfileById(id) {
@@ -110,10 +120,11 @@ export const sqliteStore = {
     const id = uid();
     const now = nowIso();
     const safeRole = role === 'admin' ? 'admin' : 'member';
+    const username = generateDefaultUsername(email, id);
     db.prepare(`
-      INSERT INTO profiles (id, full_name, email, avatar_url, role, is_active, is_profile_completed, created_at, updated_at)
-      VALUES (?, ?, ?, '', ?, 1, 0, ?, ?)
-    `).run(id, full_name || email.split('@')[0], email, safeRole, now, now);
+      INSERT INTO profiles (id, full_name, username, email, avatar_url, role, is_active, is_profile_completed, created_at, updated_at)
+      VALUES (?, ?, ?, ?, '', ?, 1, 0, ?, ?)
+    `).run(id, full_name || email.split('@')[0], username, email, safeRole, now, now);
 
     return this.getProfileById(id);
   },
@@ -126,10 +137,11 @@ export const sqliteStore = {
     const meta = user.user_metadata || {};
     const fullName = meta.full_name || meta.name || (user.email ? user.email.split('@')[0] : 'Member');
     const avatarUrl = meta.avatar_url || meta.picture || '';
+    const username = generateDefaultUsername(user.email, user.id);
     db.prepare(`
-      INSERT INTO profiles (id, full_name, email, avatar_url, role, is_active, is_profile_completed, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'member', 1, 0, ?, ?)
-    `).run(user.id, fullName, user.email, avatarUrl, now, now);
+      INSERT INTO profiles (id, full_name, username, email, avatar_url, role, is_active, is_profile_completed, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'member', 1, 0, ?, ?)
+    `).run(user.id, fullName, username, user.email, avatarUrl, now, now);
     return this.getProfileById(user.id);
   },
 
@@ -141,12 +153,21 @@ export const sqliteStore = {
     const merged = {
       ...current,
       ...updates,
+      username: updates.username || current.username || generateDefaultUsername(user.email, user.id),
       updated_at: now
     };
+
+    const dup = db
+      .prepare('SELECT id FROM profiles WHERE lower(username) = lower(?) AND id != ?')
+      .get(merged.username, user.id);
+    if (dup) {
+      throw Object.assign(new Error('That username is already taken. Please choose another.'), { status: 409 });
+    }
 
     db.prepare(`
       UPDATE profiles SET
         full_name = ?,
+        username = ?,
         phone_number = ?,
         avatar_url = ?,
         banner_url = ?,
@@ -170,6 +191,7 @@ export const sqliteStore = {
       WHERE id = ?
     `).run(
       merged.full_name,
+      merged.username,
       merged.phone_number || null,
       merged.avatar_url || '',
       merged.banner_url || null,
@@ -1031,8 +1053,8 @@ export const sqliteStore = {
     const id = uid();
     const now = nowIso();
     db.prepare(`
-      INSERT INTO events (id, organizer_id, title, description, event_date, venue, taluka, category, capacity, event_cost, attendees_count, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'upcoming', ?, ?)
+      INSERT INTO events (id, organizer_id, title, description, event_date, venue, taluka, category, capacity, event_cost, attendees_count, status, banner_url, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'upcoming', ?, ?, ?)
     `).run(
       id,
       organizerId,
@@ -1044,6 +1066,7 @@ export const sqliteStore = {
       eventData.category,
       eventData.capacity || 100,
       eventData.event_cost || 'Free',
+      eventData.banner_url || null,
       now,
       now
     );
@@ -1069,6 +1092,14 @@ export const sqliteStore = {
     const { cnt } = db.prepare('SELECT COUNT(*) AS cnt FROM event_registrations WHERE event_id = ?').get(eventId);
     db.prepare('UPDATE events SET attendees_count = ? WHERE id = ?').run(cnt, eventId);
     return { registered: true, attendees_count: cnt };
+  },
+
+  async unregisterForEvent({ eventId, userId }) {
+    const db = getSqliteDb();
+    db.prepare('DELETE FROM event_registrations WHERE event_id = ? AND user_id = ?').run(eventId, userId);
+    const { cnt } = db.prepare('SELECT COUNT(*) AS cnt FROM event_registrations WHERE event_id = ?').get(eventId);
+    db.prepare('UPDATE events SET attendees_count = ? WHERE id = ?').run(cnt, eventId);
+    return { registered: false, attendees_count: cnt };
   },
 
   async deleteEvent(eventId) {
@@ -1097,14 +1128,14 @@ export const sqliteStore = {
       }));
   },
 
-  async createAnnouncement({ authorId, isAdmin, title, content, priority = 'normal' }) {
+  async createAnnouncement({ authorId, isAdmin, title, content, priority = 'normal', mediaUrl = null }) {
     const db = getSqliteDb();
     const id = uid();
     const now = nowIso();
     const status = isAdmin ? 'approved' : 'pending';
     db.prepare(
-      'INSERT INTO announcements (id, author_id, title, content, priority, status, is_official, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(id, authorId, title, content, priority, status, isAdmin ? 1 : 0, now, now);
+      'INSERT INTO announcements (id, author_id, title, content, priority, status, media_url, is_official, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(id, authorId, title, content, priority, status, mediaUrl, isAdmin ? 1 : 0, now, now);
     return normalizeAnn(db.prepare('SELECT * FROM announcements WHERE id = ?').get(id));
   },
 

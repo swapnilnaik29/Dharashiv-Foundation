@@ -29,6 +29,7 @@ router.put(
 
     const allowedFields = [
       'full_name',
+      'username',
       'phone_number',
       'avatar_url',
       'banner_url',
@@ -67,6 +68,19 @@ router.put(
 
     if (updates.phone_number !== undefined && updates.phone_number !== null) {
       updates.phone_number = String(updates.phone_number).trim();
+    }
+
+    if (updates.username !== undefined) {
+      const cleanUsername = String(updates.username || '').trim().toLowerCase().replace(/^@/, '');
+      if (!cleanUsername) {
+        updates.username = null; // store will generate a random unique handle
+      } else if (!/^[a-z0-9_]{3,30}$/.test(cleanUsername)) {
+        return res.status(400).json({
+          error: 'Username must be 3–30 characters using lowercase letters, numbers, or underscores.'
+        });
+      } else {
+        updates.username = cleanUsername;
+      }
     }
 
     const profile = await store.upsertOwnProfile(req.user, updates, req.profile);

@@ -17,8 +17,9 @@ export default function ImageEditorModal({
   const imgRef = useRef(null);
 
   const isBanner = mode === 'banner';
-  const outWidth = isBanner ? 1200 : 512;
-  const outHeight = isBanner ? 360 : 512;
+  const isPost = mode === 'post';
+  const outWidth = isBanner ? 1200 : isPost ? 1200 : 512;
+  const outHeight = isBanner ? 360 : isPost ? 900 : 512;
 
   useEffect(() => {
     if (!file) {
@@ -64,7 +65,8 @@ export default function ImageEditorModal({
     canvas.toBlob(
       (blob) => {
         if (!blob) return;
-        const editedFile = new File([blob], isBanner ? 'banner.jpg' : 'avatar.jpg', {
+        const filename = isBanner ? 'banner.jpg' : isPost ? 'post-photo.jpg' : 'avatar.jpg';
+        const editedFile = new File([blob], filename, {
           type: 'image/jpeg'
         });
         onConfirm(editedFile);
@@ -78,7 +80,9 @@ export default function ImageEditorModal({
     <Modal
       isOpen={Boolean(file)}
       onClose={onCancel}
-      title={isBanner ? 'Edit & Crop Banner Photo' : 'Edit & Crop Profile Photo'}
+      title={
+        isBanner ? 'Edit & Crop Banner Photo' : isPost ? 'Edit & Crop Post Photo' : 'Edit & Crop Profile Photo'
+      }
       maxWidth={560}
     >
       {imageSrc && (
@@ -86,8 +90,8 @@ export default function ImageEditorModal({
           <div
             style={{
               width: '100%',
-              height: isBanner ? 180 : 260,
-              borderRadius: isBanner ? 12 : 16,
+              height: isBanner ? 180 : isPost ? 280 : 260,
+              borderRadius: isBanner || isPost ? 12 : 16,
               overflow: 'hidden',
               background: '#1a0c06',
               display: 'flex',
@@ -99,9 +103,9 @@ export default function ImageEditorModal({
           >
             <div
               style={{
-                width: isBanner ? '100%' : 240,
-                height: isBanner ? '100%' : 240,
-                borderRadius: isBanner ? 0 : '50%',
+                width: isBanner || isPost ? '100%' : 240,
+                height: isBanner || isPost ? '100%' : 240,
+                borderRadius: isBanner || isPost ? 0 : '50%',
                 overflow: 'hidden',
                 border: '2px dashed rgba(255,255,255,0.85)',
                 position: 'relative',

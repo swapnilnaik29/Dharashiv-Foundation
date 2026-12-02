@@ -44,7 +44,7 @@ const ALLOWED_UPLOADS = {
   },
   announcement_attachment: {
     bucket: env.storageBuckets.ATTACHMENTS,
-    mimes: ['application/pdf', 'image/jpeg', 'image/png'],
+    mimes: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'],
     maxSize: 15 * 1024 * 1024
   },
   chat_attachment: {

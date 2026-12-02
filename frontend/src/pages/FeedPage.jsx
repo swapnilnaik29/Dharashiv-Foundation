@@ -1,7 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Flag, Heart, Image as ImageIcon, MessageCircle, Send, Trash2 } from 'lucide-react';
+import { Flag, Heart, Image as ImageIcon, MessageCircle, Send, Trash2, X } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
+import ImageEditorModal from '../components/ImageEditorModal';
+import MentionInput from '../components/MentionInput';
+import MentionText from '../components/MentionText';
 import Modal from '../components/Modal';
 import { api } from '../config/api';
 import { useAuth } from '../context/AuthContext';
@@ -14,12 +17,14 @@ export default function FeedPage() {
   const { showToast } = useToast();
 
   const [posts, setPosts] = useState([]);
+  const [members, setMembers] = useState([]);
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [loading, setLoading] = useState(true);
 
   const [content, setContent] = useState('');
   const [category, setCategory] = useState('General');
   const [mediaFile, setMediaFile] = useState(null);
+  const [rawImageToEdit, setRawImageToEdit] = useState(null);
   const [posting, setPosting] = useState(false);
 
   const [openComments, setOpenComments] = useState({});
@@ -30,6 +35,22 @@ export default function FeedPage() {
   const [reportReason, setReportReason] = useState('Spam or misleading content');
   const [reportDetails, setReportDetails] = useState('');
   const [selectedPost, setSelectedPost] = useState(null);
+
+  const usersByUsername = useMemo(() => {
+    const map = {};
+    for (const m of members) {
+      if (m.username) map[m.username.toLowerCase()] = m;
+    }
+    if (profile?.username) map[profile.username.toLowerCase()] = profile;
+    return map;
+  }, [members, profile]);
+
+  useEffect(() => {
+    api
+      .get('/profiles?limit=150')
+      .then((res) => setMembers(res.profiles || []))
+      .catch(() => {});
+  }, []);
 
   const openPostModal = async (post) => {
     setSelectedPost(post);
@@ -62,7 +83,7 @@ export default function FeedPage() {
 
   const handleCreatePost = async (e) => {
     e.preventDefault();
-    if (!content.trim()) return;
+    if (!content.trim() && !mediaFile) return;
     setPosting(true);
     try {
       let mediaUrl = null;
@@ -142,6 +163,7 @@ export default function FeedPage() {
     try {
       await api.delete(`/posts/${postId}`);
       setPosts((prev) => prev.filter((p) => p.id !== postId));
+      if (selectedPost?.id === postId) setSelectedPost(null);
       showToast('Post deleted.', 'info');
     } catch (err) {
       showToast(err.message || 'Could not delete post.', 'error');
@@ -165,6 +187,52 @@ export default function FeedPage() {
     }
   };
 
+  const renderCommentItem = (c) => (
+    <div
+      key={c.id}
+      style={{
+        padding: '9px 12px',
+        borderRadius: 10,
+        background: 'var(--color-surface-hover)',
+        fontSize: 13.5,
+        display: 'flex',
+        alignItems: 'flex-start',
+        gap: 10
+      }}
+    >
+      <Link to={`/profile/${c.author?.id || c.author_id}`} style={{ flexShrink: 0 }}>
+        <img
+          src={getAvatarSrc(c.author?.avatar_url)}
+          alt={c.author?.full_name || 'Member'}
+          className="avatar"
+          style={{ width: 32, height: 32 }}
+        />
+      </Link>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Link
+            to={`/profile/${c.author?.id || c.author_id}`}
+            style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text-primary)' }}
+          >
+            {c.author?.full_name || 'Member'}
+          </Link>
+          {c.author?.username && (
+            <Link
+              to={`/profile/${c.author?.id || c.author_id}`}
+              style={{ fontSize: 12, color: 'var(--color-text-muted)' }}
+            >
+              @{c.author.username}
+            </Link>
+          )}
+          <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{timeAgo(c.created_at)}</span>
+        </div>
+        <div style={{ marginTop: 2 }}>
+          <MentionText text={c.content} usersByUsername={usersByUsername} />
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <AppLayout title="Community Feed">
       <div style={{ maxWidth: 780, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -179,13 +247,38 @@ export default function FeedPage() {
                 style={{ width: 44, height: 44 }}
               />
               <div style={{ flex: 1 }}>
-                <textarea
-                  className="form-control"
+                <MentionInput
+                  multiline
                   rows={3}
                   value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Share updates, milestones, regional news, or opportunities with Dharashiv Foundation..."
+                  onChange={setContent}
+                  members={members}
+                  placeholder="Share updates, milestones, or tag someone with @username..."
                 />
+                {mediaFile && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: '6px 10px',
+                      borderRadius: 8,
+                      background: 'var(--color-light-orange)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 12.5
+                    }}
+                  >
+                    <span>Edited Photo: <strong>{mediaFile.name}</strong></span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: 2 }}
+                      onClick={() => setMediaFile(null)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                )}
                 <div
                   style={{
                     display: 'flex',
@@ -211,16 +304,24 @@ export default function FeedPage() {
                     </select>
                     <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
                       <ImageIcon size={15} />
-                      <span>{mediaFile ? mediaFile.name.slice(0, 18) : 'Attach Image'}</span>
+                      <span>{mediaFile ? 'Change Photo' : 'Attach & Edit Photo'}</span>
                       <input
                         type="file"
                         accept="image/*"
                         style={{ display: 'none' }}
-                        onChange={(e) => setMediaFile(e.target.files?.[0] || null)}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) setRawImageToEdit(f);
+                          e.target.value = '';
+                        }}
                       />
                     </label>
                   </div>
-                  <button type="submit" disabled={posting || (!content.trim() && !mediaFile)} className="btn btn-primary btn-sm">
+                  <button
+                    type="submit"
+                    disabled={posting || (!content.trim() && !mediaFile)}
+                    className="btn btn-primary btn-sm"
+                  >
                     <Send size={14} /> {posting ? 'Publishing...' : 'Post Update'}
                   </button>
                 </div>
@@ -262,6 +363,7 @@ export default function FeedPage() {
             const canDelete = post.author_id === user?.id || isAdmin;
             const comments = commentsByPost[post.id] || [];
             const isCommentsOpen = Boolean(openComments[post.id]);
+            const mediaSrc = post.media_url || post.post_media?.[0]?.media_url;
 
             return (
               <article key={post.id} className="card">
@@ -277,9 +379,16 @@ export default function FeedPage() {
                         />
                       </Link>
                       <div>
-                        <Link to={`/profile/${post.author?.id}`} style={{ fontWeight: 700, fontSize: 15 }}>
-                          {post.author?.full_name || 'Member'}
-                        </Link>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Link to={`/profile/${post.author?.id}`} style={{ fontWeight: 700, fontSize: 15 }}>
+                            {post.author?.full_name || 'Member'}
+                          </Link>
+                          {post.author?.username && (
+                            <span style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }}>
+                              @{post.author.username}
+                            </span>
+                          )}
+                        </div>
                         <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }}>
                           {[post.author?.profession, post.author?.taluka, timeAgo(post.created_at)]
                             .filter(Boolean)
@@ -319,11 +428,15 @@ export default function FeedPage() {
                     style={{ cursor: 'pointer' }}
                     title="Click to open post & comments"
                   >
-                    <p style={{ margin: '14px 0', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{post.content}</p>
+                    {post.content && (
+                      <p style={{ margin: '14px 0', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>
+                        <MentionText text={post.content} usersByUsername={usersByUsername} />
+                      </p>
+                    )}
 
-                    {(post.media_url || post.post_media?.[0]?.media_url) && (
+                    {mediaSrc && (
                       <img
-                        src={post.media_url || post.post_media?.[0]?.media_url}
+                        src={mediaSrc}
                         alt="Post attachment"
                         style={{
                           borderRadius: 12,
@@ -372,28 +485,14 @@ export default function FeedPage() {
                         gap: 10
                       }}
                     >
-                      {comments.map((c) => (
-                        <div
-                          key={c.id}
-                          style={{
-                            padding: '8px 12px',
-                            borderRadius: 10,
-                            background: 'var(--color-surface-hover)',
-                            fontSize: 13.5
-                          }}
-                        >
-                          <div style={{ fontWeight: 700, fontSize: 13 }}>{c.author?.full_name || 'Member'}</div>
-                          <div>{c.content}</div>
-                        </div>
-                      ))}
+                      {comments.map(renderCommentItem)}
 
                       <div style={{ display: 'flex', gap: 8 }}>
-                        <input
-                          type="text"
-                          className="form-control"
-                          placeholder="Write a comment..."
+                        <MentionInput
                           value={commentInputs[post.id] || ''}
-                          onChange={(e) => setCommentInputs((prev) => ({ ...prev, [post.id]: e.target.value }))}
+                          onChange={(val) => setCommentInputs((prev) => ({ ...prev, [post.id]: val }))}
+                          members={members}
+                          placeholder="Write a comment or @tag someone..."
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
@@ -414,6 +513,17 @@ export default function FeedPage() {
         )}
       </div>
 
+      {/* Post Photo Editor */}
+      <ImageEditorModal
+        file={rawImageToEdit}
+        mode="post"
+        onCancel={() => setRawImageToEdit(null)}
+        onConfirm={(editedFile) => {
+          setMediaFile(editedFile);
+          setRawImageToEdit(null);
+        }}
+      />
+
       {/* Post Detail Popup with Scrollable Comments */}
       <Modal
         isOpen={Boolean(selectedPost)}
@@ -424,7 +534,10 @@ export default function FeedPage() {
         {selectedPost && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Link
+                to={`/profile/${selectedPost.author?.id}`}
+                style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+              >
                 <img
                   src={getAvatarSrc(selectedPost.author?.avatar_url)}
                   alt={selectedPost.author?.full_name}
@@ -439,17 +552,27 @@ export default function FeedPage() {
                       .join(' • ')}
                   </div>
                 </div>
-              </div>
+              </Link>
               <span className="badge badge-orange">{selectedPost.category}</span>
             </div>
 
-            <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{selectedPost.content}</p>
+            {selectedPost.content && (
+              <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>
+                <MentionText text={selectedPost.content} usersByUsername={usersByUsername} />
+              </p>
+            )}
 
             {(selectedPost.media_url || selectedPost.post_media?.[0]?.media_url) && (
               <img
                 src={selectedPost.media_url || selectedPost.post_media?.[0]?.media_url}
                 alt="Post media"
-                style={{ borderRadius: 12, maxHeight: 360, width: '100%', objectFit: 'contain', background: 'var(--color-surface-hover)' }}
+                style={{
+                  borderRadius: 12,
+                  maxHeight: 360,
+                  width: '100%',
+                  objectFit: 'contain',
+                  background: 'var(--color-surface-hover)'
+                }}
               />
             )}
 
@@ -482,30 +605,16 @@ export default function FeedPage() {
                   No comments yet. Be the first to reply!
                 </div>
               ) : (
-                (commentsByPost[selectedPost.id] || []).map((c) => (
-                  <div
-                    key={c.id}
-                    style={{
-                      padding: '9px 12px',
-                      borderRadius: 10,
-                      background: 'var(--color-surface-hover)',
-                      fontSize: 13.5
-                    }}
-                  >
-                    <div style={{ fontWeight: 700, fontSize: 13 }}>{c.author?.full_name || 'Member'}</div>
-                    <div>{c.content}</div>
-                  </div>
-                ))
+                (commentsByPost[selectedPost.id] || []).map(renderCommentItem)
               )}
             </div>
 
             <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Write a comment..."
+              <MentionInput
                 value={commentInputs[selectedPost.id] || ''}
-                onChange={(e) => setCommentInputs((prev) => ({ ...prev, [selectedPost.id]: e.target.value }))}
+                onChange={(val) => setCommentInputs((prev) => ({ ...prev, [selectedPost.id]: val }))}
+                members={members}
+                placeholder="Write a comment or @tag someone..."
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();

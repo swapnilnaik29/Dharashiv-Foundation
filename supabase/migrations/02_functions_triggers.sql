@@ -30,11 +30,21 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  base_handle TEXT;
+  generated_username TEXT;
 BEGIN
-  INSERT INTO public.profiles (id, email, full_name, avatar_url, profile_type)
+  base_handle := lower(regexp_replace(split_part(NEW.email, '@', 1), '[^a-zA-Z0-9_]', '', 'g'));
+  IF length(base_handle) < 3 THEN
+    base_handle := 'member';
+  END IF;
+  generated_username := left(base_handle, 20) || '_' || substr(replace(NEW.id::text, '-', ''), 1, 6);
+
+  INSERT INTO public.profiles (id, email, username, full_name, avatar_url, profile_type)
   VALUES (
     NEW.id,
     NEW.email,
+    generated_username,
     COALESCE(NEW.raw_user_meta_data->>'full_name', NEW.raw_user_meta_data->>'name', split_part(NEW.email, '@', 1)),
     COALESCE(NEW.raw_user_meta_data->>'avatar_url', NEW.raw_user_meta_data->>'picture', ''),
     'general'

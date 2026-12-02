@@ -32,6 +32,7 @@ export function getSqliteDb() {
     CREATE TABLE IF NOT EXISTS profiles (
       id TEXT PRIMARY KEY,
       full_name TEXT NOT NULL,
+      username TEXT UNIQUE,
       email TEXT NOT NULL UNIQUE,
       phone_number TEXT,
       avatar_url TEXT,
@@ -183,6 +184,7 @@ export function getSqliteDb() {
       event_cost TEXT NOT NULL DEFAULT 'Free',
       attendees_count INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'upcoming',
+      banner_url TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -203,6 +205,7 @@ export function getSqliteDb() {
       content TEXT NOT NULL,
       priority TEXT NOT NULL DEFAULT 'normal',
       status TEXT NOT NULL DEFAULT 'approved',
+      media_url TEXT,
       is_official INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -279,6 +282,19 @@ export function getSqliteDb() {
   }
   if (!profileCols.includes('banner_url')) {
     db.exec('ALTER TABLE profiles ADD COLUMN banner_url TEXT;');
+  }
+  if (!profileCols.includes('username')) {
+    db.exec('ALTER TABLE profiles ADD COLUMN username TEXT;');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_username_unique ON profiles(lower(username));');
+  }
+
+  const eventCols2 = db.prepare('PRAGMA table_info(events)').all().map((c) => c.name);
+  if (!eventCols2.includes('banner_url')) {
+    db.exec('ALTER TABLE events ADD COLUMN banner_url TEXT;');
+  }
+  const annCols = db.prepare('PRAGMA table_info(announcements)').all().map((c) => c.name);
+  if (!annCols.includes('media_url')) {
+    db.exec('ALTER TABLE announcements ADD COLUMN media_url TEXT;');
   }
 
   const msgCols = db.prepare('PRAGMA table_info(messages)').all().map((c) => c.name);

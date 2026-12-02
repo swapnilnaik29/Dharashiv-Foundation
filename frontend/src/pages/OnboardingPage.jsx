@@ -22,6 +22,7 @@ export default function OnboardingPage() {
 
   const [form, setForm] = useState({
     full_name: '',
+    username: '',
     phone_number: '',
     native_village: '',
     taluka: '',
@@ -67,6 +68,7 @@ export default function OnboardingPage() {
     setForm((prev) => ({
       ...prev,
       full_name: profile?.full_name || user?.user_metadata?.full_name || '',
+      username: profile?.username || '',
       phone_number: profile?.phone_number || '',
       native_village: profile?.native_village || '',
       taluka: profile?.taluka || '',
@@ -169,6 +171,7 @@ export default function OnboardingPage() {
     try {
       const res = await api.put('/profiles/me', {
         full_name: form.full_name.trim(),
+        username: form.username.trim() || undefined,
         phone_number: form.phone_number.trim(),
         native_village: form.native_village.trim(),
         taluka: form.taluka,
@@ -338,21 +341,35 @@ export default function OnboardingPage() {
 
               <div className="form-group">
                 <label className="form-label">
-                  Taluka (Dharashiv District) <span className="required-star">*</span>
+                  Unique Username (optional — auto-generated if blank)
                 </label>
-                <select
+                <input
+                  type="text"
+                  className="form-control"
+                  value={form.username}
+                  onChange={(e) => setField('username', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                  placeholder="e.g., swapnil_naik"
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">
+                  Taluka / Region <span className="required-star">*</span>
+                </label>
+                <input
+                  type="text"
+                  list="taluka-suggestions"
                   className="form-control"
                   required
                   value={form.taluka}
                   onChange={(e) => setField('taluka', e.target.value)}
-                >
-                  <option value="">Select Taluka</option>
+                  placeholder="Enter any taluka or region name"
+                />
+                <datalist id="taluka-suggestions">
                   {TALUKAS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
+                    <option key={t} value={t} />
                   ))}
-                </select>
+                </datalist>
               </div>
 
               <div className="form-group">

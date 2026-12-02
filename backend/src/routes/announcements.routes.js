@@ -30,7 +30,7 @@ router.post(
   writeRateLimiter,
   asyncHandler(async (req, res) => {
     const store = getStore(req);
-    const { title, content, priority = 'normal' } = req.body;
+    const { title, content, priority = 'normal', media_url = null } = req.body;
     if (!title || !content) {
       return res.status(400).json({ error: 'Title and content are required.' });
     }
@@ -40,7 +40,8 @@ router.post(
       isAdmin: req.profile?.role === 'admin',
       title: title.trim(),
       content: content.trim(),
-      priority
+      priority,
+      mediaUrl: media_url ? String(media_url).trim() : null
     });
     res.status(201).json({ announcement });
   })

@@ -126,6 +126,7 @@ export default function ProfilePage() {
     const d = p?.profile_details || {};
     setEditForm({
       full_name: p?.full_name || '',
+      username: p?.username || '',
       phone_number: p?.phone_number || '',
       native_village: p?.native_village || '',
       taluka: p?.taluka || '',
@@ -169,6 +170,7 @@ export default function ProfilePage() {
     try {
       const res = await api.put('/profiles/me', {
         full_name: editForm.full_name.trim(),
+        username: editForm.username.trim(),
         phone_number: editForm.phone_number.trim(),
         native_village: editForm.native_village.trim(),
         taluka: editForm.taluka,
@@ -382,6 +384,11 @@ export default function ProfilePage() {
                       <h2 style={{ margin: 0, fontSize: 23, fontWeight: 800, color: 'var(--color-text-primary)' }}>
                         {targetProfile.full_name}
                       </h2>
+                      {targetProfile.username && (
+                        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-muted)' }}>
+                          @{targetProfile.username}
+                        </span>
+                      )}
                       <ProfileTypeBadge profileType={targetProfile.profile_type} size="md" />
                     </div>
                     {targetProfile.profession && (
@@ -694,19 +701,35 @@ export default function ProfilePage() {
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">Taluka *</label>
-                <select
+                <label className="form-label">Unique Username *</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={editForm.username}
+                  onChange={(e) =>
+                    setEditForm({
+                      ...editForm,
+                      username: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '')
+                    })
+                  }
+                  placeholder="e.g., swapnil_naik"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Taluka / Region *</label>
+                <input
+                  type="text"
+                  list="profile-taluka-suggestions"
                   className="form-control"
                   value={editForm.taluka}
                   onChange={(e) => setEditForm({ ...editForm, taluka: e.target.value })}
-                >
-                  <option value="">Select Taluka</option>
+                  placeholder="Enter any taluka or region"
+                />
+                <datalist id="profile-taluka-suggestions">
                   {TALUKAS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
+                    <option key={t} value={t} />
                   ))}
-                </select>
+                </datalist>
               </div>
               <div className="form-group">
                 <label className="form-label">Native Village</label>

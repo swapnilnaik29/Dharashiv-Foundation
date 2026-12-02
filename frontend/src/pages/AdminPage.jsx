@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Plus, Trash2, X } from 'lucide-react';
+import { Check, Image as ImageIcon, Plus, Trash2, X } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
+import ImageEditorModal from '../components/ImageEditorModal';
 import ProfileTypeBadge from '../components/ProfileTypeBadge';
 import { api } from '../config/api';
 import { useToast } from '../context/ToastContext';
@@ -37,6 +38,9 @@ export default function AdminPage({ section = 'overview' }) {
     costType: 'free',
     costAmount: ''
   });
+  const [eventBannerFile, setEventBannerFile] = useState(null);
+  const [annMediaFile, setAnnMediaFile] = useState(null);
+  const [rawAdminImage, setRawAdminImage] = useState(null);
   const [annForm, setAnnForm] = useState({ title: '', content: '', priority: 'normal' });
   const [guidelinesText, setGuidelinesText] = useState('');
 
@@ -128,6 +132,15 @@ export default function AdminPage({ section = 'overview' }) {
     const formattedCost =
       eventForm.costType === 'paid' ? `Rs ${Number(eventForm.costAmount)}` : 'Free';
     try {
+      let bannerUrl = null;
+      if (eventBannerFile) {
+        const fd = new FormData();
+        fd.append('uploadType', 'post_media');
+        fd.append('file', eventBannerFile);
+        const up = await api.upload('/storage/upload', fd);
+        bannerUrl = up.fileUrl || up.url;
+      }
+
       await api.post('/events', {
         title: eventForm.title,
         description: eventForm.description,
@@ -136,7 +149,8 @@ export default function AdminPage({ section = 'overview' }) {
         taluka: eventForm.taluka,
         category: eventForm.category,
         capacity: Number(eventForm.capacity) || 100,
-        event_cost: formattedCost
+        event_cost: formattedCost,
+        banner_url: bannerUrl
       });
       setEventForm({
         title: '',
@@ -149,6 +163,7 @@ export default function AdminPage({ section = 'overview' }) {
         costType: 'free',
         costAmount: ''
       });
+      setEventBannerFile(null);
       showToast('Event created!', 'success');
       loadSection();
     } catch (err) {
@@ -159,8 +174,17 @@ export default function AdminPage({ section = 'overview' }) {
   const handleCreateAnn = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/announcements', annForm);
+      let mediaUrl = null;
+      if (annMediaFile) {
+        const fd = new FormData();
+        fd.append('uploadType', 'announcement_attachment');
+        fd.append('file', annMediaFile);
+        const up = await api.upload('/storage/upload', fd);
+        mediaUrl = up.fileUrl || up.url;
+      }
+      await api.post('/announcements', { ...annForm, media_url: mediaUrl });
       setAnnForm({ title: '', content: '', priority: 'normal' });
+      setAnnMediaFile(null);
       showToast('Announcement published!', 'success');
       loadSection();
     } catch (err) {
@@ -580,18 +604,21 @@ export default function AdminPage({ section = 'overview' }) {
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Taluka *</label>
-                    <select
+                    <label className="form-label">Taluka / Place *</label>
+                    <input
+                      type="text"
+                      list="admin-taluka-suggestions"
+                      required
                       className="form-control"
                       value={eventForm.taluka}
                       onChange={(e) => setEventForm({ ...eventForm, taluka: e.target.value })}
-                    >
+                      placeholder="Enter any taluka or place name"
+                    />
+                    <datalist id="admin-taluka-suggestions">
                       {TALUKAS.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
+                        <option key={t} value={t} />
                       ))}
-                    </select>
+                    </datalist>
                   </div>
                   <div className="grid-2">
                     <div className="form-group">
@@ -639,6 +666,30 @@ export default function AdminPage({ section = 'overview' }) {
                       value={eventForm.description}
                       onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })}
                     />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Event Banner / Photo (Optional)</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                        <ImageIcon size={15} />
+                        <span>{eventBannerFile ? eventBannerFile.name : 'Attach & Edit Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          style={{ display: 'none' }}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) setRawAdminImage({ file: f, target: 'event' });
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {eventBannerFile && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEventBannerFile(null)}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <button type="submit" className="btn btn-primary">
                     <Plus size={15} /> Create Event
@@ -785,6 +836,35 @@ export default function AdminPage({ section = 'overview' }) {
                       onChange={(e) => setAnnForm({ ...annForm, content: e.target.value })}
                     />
                   </div>
+                  <div className="form-group">
+                    <label className="form-label">Attachment (Image or PDF)</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                        <ImageIcon size={15} />
+                        <span>{annMediaFile ? annMediaFile.name : 'Choose Image or PDF'}</span>
+                        <input
+                          type="file"
+                          accept="image/*,.pdf,application/pdf"
+                          style={{ display: 'none' }}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            if (f.type.startsWith('image/')) {
+                              setRawAdminImage({ file: f, target: 'ann' });
+                            } else {
+                              setAnnMediaFile(f);
+                            }
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {annMediaFile && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnnMediaFile(null)}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
                   <button type="submit" className="btn btn-primary">
                     Publish Notice
                   </button>
@@ -868,6 +948,16 @@ export default function AdminPage({ section = 'overview' }) {
           )}
         </>
       )}
+      <ImageEditorModal
+        file={rawAdminImage?.file || null}
+        mode="post"
+        onCancel={() => setRawAdminImage(null)}
+        onConfirm={(editedFile) => {
+          if (rawAdminImage?.target === 'event') setEventBannerFile(editedFile);
+          else if (rawAdminImage?.target === 'ann') setAnnMediaFile(editedFile);
+          setRawAdminImage(null);
+        }}
+      />
     </AppLayout>
   );
 }
